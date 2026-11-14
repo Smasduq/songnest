@@ -92,11 +92,11 @@ const StyledWrapper = styled.div`
   }
 
   .stopp1 {
-    stop-color: var(--chart-1);
+    stop-color: var(--foreground);
   }
 
   .stopp2 {
-    stop-color: var(--chart-4);
+    stop-color: color-mix(in oklch, var(--foreground) 85%, var(--muted-foreground));
   }
 
   .halvan {
