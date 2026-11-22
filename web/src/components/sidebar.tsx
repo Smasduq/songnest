@@ -1,12 +1,33 @@
-import { CircleUserRound, Download, Heart, Home, Library, Search, Wrench } from "lucide-react";
+import {
+  CircleUserRound,
+  Disc3,
+  Download,
+  Heart,
+  Home,
+  Library,
+  ListMusic,
+  Search,
+  Wrench,
+} from "lucide-react";
 
-export type Page = "home" | "library" | "liked" | "search" | "lyrics" | "diagnostics" | "profile" | "update";
+export type Page =
+  | "home"
+  | "library"
+  | "albums"
+  | "playlists"
+  | "liked"
+  | "search"
+  | "lyrics"
+  | "diagnostics"
+  | "profile"
+  | "update";
 
 interface Props {
   page: Page;
   onNavigate: (page: Page) => void;
   libraryCount: number;
   likedCount: number;
+  playlistCount: number;
   accountEmail: string | null;
   onOpenAccount: () => void;
 }
@@ -23,6 +44,7 @@ export function Sidebar({
   onNavigate,
   libraryCount,
   likedCount,
+  playlistCount,
   accountEmail,
   onOpenAccount,
 }: Props) {
@@ -44,6 +66,23 @@ export function Sidebar({
         <Library className="h-4 w-4" />
         Your Library
         <span className="ml-auto text-xs text-muted-foreground">{libraryCount}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onNavigate("albums")}
+        className={linkCls(page === "albums")}
+      >
+        <Disc3 className="h-4 w-4" />
+        Albums
+      </button>
+      <button
+        type="button"
+        onClick={() => onNavigate("playlists")}
+        className={linkCls(page === "playlists")}
+      >
+        <ListMusic className="h-4 w-4" />
+        Playlists
+        <span className="ml-auto text-xs text-muted-foreground">{playlistCount}</span>
       </button>
       <button
         type="button"

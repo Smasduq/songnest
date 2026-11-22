@@ -71,15 +71,19 @@ export function MobileHeader({
   const title =
     page === "library"
       ? "Your Library"
-      : page === "liked"
-        ? "Liked Songs"
-        : page === "diagnostics"
-          ? "Diagnostics"
-          : page === "profile"
-            ? "Profile"
-            : page === "update"
-              ? "App updates"
-              : "Home";
+      : page === "albums"
+        ? "Albums"
+        : page === "playlists"
+          ? "Playlists"
+          : page === "liked"
+            ? "Liked Songs"
+            : page === "diagnostics"
+              ? "Diagnostics"
+              : page === "profile"
+                ? "Profile"
+                : page === "update"
+                  ? "App updates"
+                  : "Home";
 
   const isSearchPage = page === "search";
 

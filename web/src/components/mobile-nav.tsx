@@ -1,6 +1,6 @@
 "use client";
 
-import { Home, Search, Library, Heart } from "lucide-react";
+import { Home, Search, Library, Heart, ListMusic, Disc3 } from "lucide-react";
 
 import { type Page } from "@/components/sidebar";
 
@@ -15,6 +15,8 @@ export function MobileNav({ page, onNavigate, className }: Props) {
     { id: "home", label: "Home", icon: Home },
     { id: "search", label: "Search", icon: Search },
     { id: "library", label: "Library", icon: Library },
+    { id: "playlists", label: "Playlists", icon: ListMusic },
+    { id: "albums", label: "Albums", icon: Disc3 },
     { id: "liked", label: "Liked", icon: Heart },
   ] as const;
 

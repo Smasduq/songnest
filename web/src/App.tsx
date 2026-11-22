@@ -40,6 +40,7 @@ import { MobileNav } from "@/components/mobile-nav";
 import { PlayerBar } from "@/components/player-bar";
 import { CustomScroller } from "@/components/custom-scroller";
 import { EmptyState, OfflineState } from "@/components/empty-state";
+import { PlaylistPicker } from "@/components/playlist-picker";
 import Loader from "@/components/ui/loader-15";
 import { Disc3, Heart, Library, SearchX } from "lucide-react";
 import { SongCard, type DlState, type SwipeLeftKind } from "@/components/song-card";
@@ -58,8 +59,11 @@ import {
   fetchLibrary,
   fetchLikedRows,
   fetchLikes,
+  fetchPlaylists,
   fetchSuggestions,
   refreshArtists,
+  addSongToPlaylist,
+  createPlaylist,
   likeKeyFor,
   resolveTrack,
   searchSongs,
@@ -68,6 +72,7 @@ import {
   type DownloaderStatus,
   type Health,
   type LikedRow,
+  type PlaylistSummary,
   type SearchHit,
   type Song,
 } from "@/lib/api";
@@ -127,6 +132,8 @@ export default function App() {
   const [likes, setLikes] = useState<Set<string>>(new Set());
   const [likedRows, setLikedRows] = useState<LikedRow[]>([]);
   const [dl, setDl] = useState<Record<string, { state: DlState; progress: number }>>({});
+  const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
+  const [playlistPickerSong, setPlaylistPickerSong] = useState<Song | null>(null);
   const [pending, setPending] = useState<Set<string>>(() => new Set());
   const [toast, setToast] = useState<{
     id: number;
@@ -281,6 +288,14 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const refreshPlaylists = useCallback(async () => {
+    try {
+      setPlaylists(await fetchPlaylists());
+    } catch {
+      // backend unreachable — keep previous state
+    }
+  }, []);
+
   const refreshLikes = useCallback(async () => {
     try {
       const [keys, rows] = await Promise.all([fetchLikes(), fetchLikedRows()]);
@@ -290,6 +305,22 @@ export default function App() {
       // backend unreachable — keep previous state
     }
   }, []);
+
+  async function addSongToPlaylistById(playlistId: number, song: Song): Promise<void> {
+    const added = await addSongToPlaylist(playlistId, song);
+    const name = playlists.find((p) => p.id === playlistId)?.name ?? "playlist";
+    await refreshPlaylists();
+    setPlaylistPickerSong(null);
+    showToast(added ? `Added to ${name}` : `Already in ${name}`);
+  }
+
+  async function createPlaylistWithSong(name: string, song: Song): Promise<void> {
+    const p = await createPlaylist(name);
+    await addSongToPlaylist(p.id, song);
+    await refreshPlaylists();
+    setPlaylistPickerSong(null);
+    showToast(`Added to ${p.name}`);
+  }
 
   // Background player boot (once): native phone engine when available,
   // desktop tray/MediaSession wiring otherwise. Never blocks first paint.
@@ -319,6 +350,7 @@ export default function App() {
           if (!cancelled) setSuggestions([]);
         });
       refreshLikes();
+      refreshPlaylists();
       // self-heal rows stored before full artist credits shipped, then
       // reload whatever changed so cards + now playing show every artist
       refreshArtists()
@@ -1083,6 +1115,7 @@ export default function App() {
               : onDownloadNow
         }
         onAddToQueue={() => addToQueue(song)}
+        onAddToPlaylist={() => setPlaylistPickerSong(song)}
         onPlay={onPlay}
         localOnly={isLocalOnly(song)}
       />
@@ -1217,6 +1250,7 @@ return (
             onNavigate={go}
             libraryCount={library.length}
             likedCount={likes.size}
+            playlistCount={playlists.length}
             accountEmail={account?.email ?? null}
             onOpenAccount={handleOpenAccount}
           />
@@ -1509,6 +1543,43 @@ return (
           )}
 
           {page === "update" && <UpdatePage />}
+          {page === "playlists" && (
+            <div className="md:mx-4">
+              <h2 className="text-xl font-semibold text-foreground">Playlists</h2>
+              <p className="text-sm text-muted-foreground">Build your own collections from search results and your library.</p>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+                {playlists.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => window.alert(`Playlist: ${p.name}`)}
+                    className="group relative flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
+                  >
+                    <span className="mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent">
+                      {p.cover !== "" ? (
+                        <img
+                          src={p.cover}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <span className="h-8 w-8 text-muted-foreground">🎵</span>
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-foreground">
+                        {p.name}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {p.track_count} {p.track_count === 1 ? "song" : "songs"}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
             </motion.div>
           </AnimatePresence>
         </CustomScroller>
@@ -1660,6 +1731,16 @@ return (
           </motion.div>
         )}
       </AnimatePresence>
+      {playlistPickerSong !== null && (
+        <PlaylistPicker
+          song={playlistPickerSong}
+          playlists={playlists}
+          onClose={() => setPlaylistPickerSong(null)}
+          onPick={(id) => addSongToPlaylistById(id, playlistPickerSong)}
+          onCreate={(name) => createPlaylistWithSong(name, playlistPickerSong)}
+        />
+      )}
+
     </div>
     </MotionConfig>
   );

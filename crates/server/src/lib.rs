@@ -1639,6 +1639,22 @@ fn ensure_schema(db: &rusqlite::Connection) -> anyhow::Result<()> {
         instrumental INTEGER NOT NULL DEFAULT 0,
         fetched_at INTEGER NOT NULL, offset_ms INTEGER NOT NULL DEFAULT 0)",
     )?;
+    // user playlists: named collections of tracks. `key` uses the same
+    // "dz:<id>" / "db:<id>" identity as likes so a playlist can hold both
+    // streamed catalog songs and downloaded library rows.
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS playlists (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+    )?;
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS playlist_tracks (
+        playlist_id INTEGER NOT NULL, key TEXT NOT NULL,
+        title TEXT NOT NULL, artist TEXT NOT NULL DEFAULT '',
+        album TEXT NOT NULL DEFAULT '', cover TEXT NOT NULL DEFAULT '',
+        duration INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL,
+        added_at INTEGER NOT NULL, PRIMARY KEY (playlist_id, key))",
+    )?;
     Ok(())
 }
 
@@ -2824,6 +2840,258 @@ async fn api_unlike(
     }
 }
 
+#[derive(Deserialize)]
+struct PlaylistBody {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct PlaylistTrackBody {
+    key: String,
+    title: String,
+    #[serde(default)]
+    artist: String,
+    #[serde(default)]
+    album: String,
+    #[serde(default)]
+    cover: String,
+    #[serde(default)]
+    duration: i64,
+}
+
+/// Valid playlist name: trimmed, non-empty, bounded so the sidebar stays sane.
+fn clean_playlist_name(raw: &str) -> Option<String> {
+    let name = raw.trim();
+    if name.is_empty() || name.chars().count() > 120 {
+        return None;
+    }
+    Some(name.to_string())
+}
+
+/// GET /api/playlists — every playlist with its track count and first cover.
+async fn api_playlists(State(s): State<AppState>) -> impl IntoResponse {
+    let rows: Vec<serde_json::Value> = s
+        .db
+        .lock()
+        .unwrap()
+        .prepare(
+            "SELECT p.id, p.name, p.created_at,
+                    COUNT(t.key),
+                    COALESCE((SELECT cover FROM playlist_tracks
+                              WHERE playlist_id = p.id AND cover != ''
+                              ORDER BY position LIMIT 1), '')
+             FROM playlists p
+             LEFT JOIN playlist_tracks t ON t.playlist_id = p.id
+             GROUP BY p.id
+             ORDER BY p.created_at DESC",
+        )
+        .map(|mut st| {
+            st.query_map([], |r| {
+                Ok(serde_json::json!({
+                    "id": r.get::<_, i64>(0)?,
+                    "name": r.get::<_, String>(1)?,
+                    "created_at": r.get::<_, i64>(2)?,
+                    "track_count": r.get::<_, i64>(3)?,
+                    "cover": r.get::<_, String>(4)?,
+                }))
+            })
+            .unwrap()
+            .filter_map(|r| r.ok())
+            .collect()
+        })
+        .unwrap_or_default();
+    Json(rows)
+}
+
+/// GET /api/playlists/:id — playlist metadata plus its ordered tracks.
+async fn api_playlist_get(State(s): State<AppState>, Path(id): Path<i64>) -> impl IntoResponse {
+    let db = s.db.lock().unwrap();
+    let (name, created_at): (String, i64) = match db.query_row(
+        "SELECT name, created_at FROM playlists WHERE id = ?1",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    ) {
+        Ok(row) => row,
+        Err(_) => return StatusCode::NOT_FOUND.into_response(),
+    };
+    let tracks: Vec<serde_json::Value> = db
+        .prepare(
+            "SELECT key, title, artist, album, cover, duration
+             FROM playlist_tracks WHERE playlist_id = ?1
+             ORDER BY position, added_at",
+        )
+        .map(|mut st| {
+            st.query_map([id], |r| {
+                Ok(serde_json::json!({
+                    "key": r.get::<_, String>(0)?,
+                    "title": r.get::<_, String>(1)?,
+                    "artist": r.get::<_, String>(2)?,
+                    "album": r.get::<_, String>(3)?,
+                    "cover": r.get::<_, String>(4)?,
+                    "duration": r.get::<_, i64>(5)?,
+                }))
+            })
+            .unwrap()
+            .filter_map(|r| r.ok())
+            .collect()
+        })
+        .unwrap_or_default();
+    let cover = tracks
+        .iter()
+        .find_map(|t| t.get("cover").and_then(|c| c.as_str()))
+        .unwrap_or("")
+        .to_string();
+    Json(serde_json::json!({
+        "id": id,
+        "name": name,
+        "created_at": created_at,
+        "track_count": tracks.len(),
+        "cover": cover,
+        "tracks": tracks,
+    }))
+    .into_response()
+}
+
+/// POST /api/playlists {"name": "..."} — create an empty playlist.
+async fn api_playlist_create(
+    State(s): State<AppState>,
+    Json(b): Json<PlaylistBody>,
+) -> impl IntoResponse {
+    let Some(name) = clean_playlist_name(&b.name) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let db = s.db.lock().unwrap();
+    db.execute(
+        "INSERT INTO playlists (name, created_at, updated_at)
+         VALUES (?1, strftime('%s','now'), strftime('%s','now'))",
+        [&name],
+    )
+    .ok();
+    let id = db.last_insert_rowid();
+    Json(serde_json::json!({
+        "id": id, "name": name, "track_count": 0,
+        "cover": "", "created_at": now_unix(),
+    }))
+    .into_response()
+}
+
+/// PATCH /api/playlists/:id {"name": "..."} — rename a playlist.
+async fn api_playlist_rename(
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<PlaylistBody>,
+) -> impl IntoResponse {
+    let Some(name) = clean_playlist_name(&b.name) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let n = s
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE playlists SET name = ?1, updated_at = strftime('%s','now')
+             WHERE id = ?2",
+            rusqlite::params![name, id],
+        )
+        .unwrap_or(0);
+    if n == 0 {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    Json(serde_json::json!({ "id": id, "name": name })).into_response()
+}
+
+/// DELETE /api/playlists/:id — remove a playlist and its track list.
+async fn api_playlist_delete(State(s): State<AppState>, Path(id): Path<i64>) -> impl IntoResponse {
+    let db = s.db.lock().unwrap();
+    let n = db
+        .execute("DELETE FROM playlists WHERE id = ?1", [id])
+        .unwrap_or(0);
+    if n == 0 {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    db.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id])
+        .ok();
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// POST /api/playlists/:id/tracks — append a song to a playlist.
+/// Duplicate keys are ignored (idempotent add from a double tap).
+async fn api_playlist_add_track(
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<PlaylistTrackBody>,
+) -> impl IntoResponse {
+    let key = b.key.trim();
+    let valid = key
+        .strip_prefix("dz:")
+        .or_else(|| key.strip_prefix("db:"))
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    if !valid || b.title.trim().is_empty() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let db = s.db.lock().unwrap();
+    let exists: bool = db
+        .query_row("SELECT 1 FROM playlists WHERE id = ?1", [id], |_| Ok(()))
+        .is_ok();
+    if !exists {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let position: i64 = db
+        .query_row(
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM playlist_tracks
+             WHERE playlist_id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .unwrap_or(1);
+    let added = db
+        .execute(
+            "INSERT OR IGNORE INTO playlist_tracks
+             (playlist_id, key, title, artist, album, cover, duration, position, added_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,strftime('%s','now'))",
+            rusqlite::params![
+                id,
+                key,
+                b.title.trim(),
+                b.artist,
+                b.album,
+                b.cover,
+                b.duration,
+                position
+            ],
+        )
+        .unwrap_or(0);
+    db.execute(
+        "UPDATE playlists SET updated_at = strftime('%s','now') WHERE id = ?1",
+        [id],
+    )
+    .ok();
+    Json(serde_json::json!({ "added": added > 0 })).into_response()
+}
+
+/// DELETE /api/playlists/:id/tracks?key=dz:123 — remove one song.
+async fn api_playlist_remove_track(
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Query(q): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let Some(key) = q.get("key").filter(|k| !k.trim().is_empty()) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let db = s.db.lock().unwrap();
+    db.execute(
+        "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND key = ?2",
+        rusqlite::params![id, key],
+    )
+    .ok();
+    db.execute(
+        "UPDATE playlists SET updated_at = strftime('%s','now') WHERE id = ?1",
+        [id],
+    )
+    .ok();
+    StatusCode::NO_CONTENT.into_response()
+}
+
 /// DELETE /api/track/:id — delete a downloaded track: audio file, library
 /// row, its `db:<id>` like, the cached Deezer->YouTube match and the
 /// download job history.
@@ -2859,6 +3127,12 @@ async fn api_delete_track(State(s): State<AppState>, Path(id): Path<i64>) -> imp
         db.execute("DELETE FROM tracks WHERE id = ?1", [id]).ok();
         db.execute("DELETE FROM liked WHERE key = ?1", [format!("db:{id}")])
             .ok();
+        // playlist rows would otherwise point at a file that no longer exists
+        db.execute(
+            "DELETE FROM playlist_tracks WHERE key = ?1",
+            [format!("db:{id}")],
+        )
+        .ok();
     }
     StatusCode::NO_CONTENT.into_response()
 }
@@ -3933,6 +4207,17 @@ async fn serve(backend: Backend, port: u16) -> anyhow::Result<()> {
         .route("/api/suggest", get(api_suggest))
         .route("/api/likes", get(api_likes))
         .route("/api/like", post(api_like).delete(api_unlike))
+        .route("/api/playlists", get(api_playlists).post(api_playlist_create))
+        .route(
+            "/api/playlists/:id",
+            get(api_playlist_get)
+                .patch(api_playlist_rename)
+                .delete(api_playlist_delete),
+        )
+        .route(
+            "/api/playlists/:id/tracks",
+            post(api_playlist_add_track).delete(api_playlist_remove_track),
+        )
         .route("/api/track/:id", delete(api_delete_track))
         .route("/api/auth/device", post(api_auth_device))
         .route("/api/auth/status", get(api_auth_status))

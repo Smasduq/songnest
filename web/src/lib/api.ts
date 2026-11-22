@@ -233,6 +233,138 @@ export async function setLiked(
   }
 }
 
+export interface PlaylistSummary {
+  id: number;
+  name: string;
+  track_count: number;
+  cover: string;
+  created_at: number;
+}
+
+export interface PlaylistTrack {
+  key: string;
+  title: string;
+  artist: string;
+  album: string;
+  cover: string;
+  duration: number;
+}
+
+export interface Playlist extends PlaylistSummary {
+  tracks: PlaylistTrack[];
+}
+
+export async function fetchPlaylists(): Promise<PlaylistSummary[]> {
+  const r = await fetch(`${apiBase()}/api/playlists`);
+  if (!r.ok) throw new Error(`playlists: ${r.status}`);
+  return (await r.json()) as PlaylistSummary[];
+}
+
+export async function fetchPlaylist(id: number): Promise<Playlist> {
+  const r = await fetch(`${apiBase()}/api/playlists/${id}`);
+  if (!r.ok) throw new Error(`playlist: ${r.status}`);
+  return (await r.json()) as Playlist;
+}
+
+export async function createPlaylist(name: string): Promise<PlaylistSummary> {
+  const r = await fetch(`${apiBase()}/api/playlists`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!r.ok) throw new Error(`create playlist: ${r.status}`);
+  return (await r.json()) as PlaylistSummary;
+}
+
+export async function renamePlaylist(id: number, name: string): Promise<void> {
+  const r = await fetch(`${apiBase()}/api/playlists/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!r.ok) throw new Error(`rename playlist: ${r.status}`);
+}
+
+export async function deletePlaylist(id: number): Promise<void> {
+  const r = await fetch(`${apiBase()}/api/playlists/${id}`, {
+    method: "DELETE",
+  });
+  if (!r.ok && r.status !== 404) throw new Error(`delete playlist: ${r.status}`);
+}
+
+/** Append a song to a playlist. False when it was already there. */
+export async function addSongToPlaylist(
+  playlistId: number,
+  song: Song
+): Promise<boolean> {
+  const key = likeKeyFor(song);
+  if (key === null) throw new Error("song has no identity");
+  const r = await fetch(`${apiBase()}/api/playlists/${playlistId}/tracks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      key,
+      title: song.title,
+      artist: song.artist,
+      album: song.album,
+      cover: song.coverUrl,
+      duration: Math.round(song.duration),
+    }),
+  });
+  if (!r.ok) throw new Error(`add to playlist: ${r.status}`);
+  return ((await r.json()) as { added: boolean }).added;
+}
+
+export async function removeSongFromPlaylist(
+  playlistId: number,
+  key: string
+): Promise<void> {
+  const r = await fetch(
+    `${apiBase()}/api/playlists/${playlistId}/tracks?key=${encodeURIComponent(key)}`,
+    { method: "DELETE" }
+  );
+  if (!r.ok) throw new Error(`remove from playlist: ${r.status}`);
+}
+
+/** Rebuild a playable Song from a stored playlist row. */
+export function playlistTrackToSong(t: PlaylistTrack): Song {
+  const dz = /^dz:(\d+)$/.exec(t.key);
+  if (dz !== null) {
+    return {
+      id: `dz-${dz[1]}`,
+      title: t.title,
+      artist: t.artist,
+      album: t.album,
+      duration: t.duration,
+      coverUrl: t.cover,
+      streamUrl: "",
+      deezerId: Number(dz[1]),
+    };
+  }
+  const db = /^db:(\d+)$/.exec(t.key);
+  if (db !== null) {
+    return {
+      id: `db-${db[1]}`,
+      title: t.title,
+      artist: t.artist,
+      album: t.album,
+      duration: t.duration,
+      coverUrl: t.cover !== "" ? t.cover : `${apiBase()}/cover/${db[1]}`,
+      streamUrl: `${apiBase()}/track/${db[1]}`,
+      deezerId: null,
+    };
+  }
+  return {
+    id: t.key,
+    title: t.title,
+    artist: t.artist,
+    album: t.album,
+    duration: t.duration,
+    coverUrl: t.cover,
+    streamUrl: "",
+  };
+}
+
 /**
  * 409 from /api/enqueue meaning the track is already on disk: a previous
  * download finished even though this client gave up (timeout, closed tab).
