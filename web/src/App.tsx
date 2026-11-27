@@ -42,7 +42,7 @@ import { CustomScroller } from "@/components/custom-scroller";
 import { EmptyState, OfflineState } from "@/components/empty-state";
 import { PlaylistPicker } from "@/components/playlist-picker";
 import Loader from "@/components/ui/loader-15";
-import { Disc3, Heart, Library, SearchX } from "lucide-react";
+import { Disc3, Heart, Library, Play, SearchX } from "lucide-react";
 import { SongCard, type DlState, type SwipeLeftKind } from "@/components/song-card";
 import { useCurrentTrack, usePlayer } from "@/player/store";
 import { initBackgroundPlayer } from "@/native/background-player";
@@ -75,8 +75,8 @@ import {
   type PlaylistSummary,
   type SearchHit,
   type Song,
-  type AlbumGroup,
 } from "@/lib/api";
+import type { AlbumGroup } from "@/pages/albums";
 
 function hitToSong(h: SearchHit): Song {
   return {
@@ -124,7 +124,7 @@ export default function App() {
     setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h));
   }
 
-  function onOpenAlbum(album: AlbumGroup) {
+  function onOpenAlbum(_album: AlbumGroup) {
     go("albums");
     // Store the selected album in state or navigate to albums page
     // For now, just go to the albums page and the detail will show
@@ -175,6 +175,7 @@ export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const { theme, setTheme } = useTheme();
   const mainRef = useRef<HTMLElement>(null);
+  const library = usePlayer((s) => s.library);
 
   // Group library songs into album groups for home page recommendations.
   // Key format: "album-${album}-${artist}" to uniquely identify each album.
@@ -243,7 +244,6 @@ export default function App() {
 
   // playback state lives in the zustand store (audio element is module-level)
   const queue = usePlayer((s) => s.queue);
-  const library = usePlayer((s) => s.library);
   const index = usePlayer((s) => s.index);
   const resolving = usePlayer((s) => s.resolving);
   const buffering = usePlayer((s) => s.buffering);
@@ -1619,11 +1619,12 @@ return (
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {a.songs.length} {a.songs.length === 1 ? "song" : "songs"}
+                    </span>
                   </button>
-                ))>
+                ))}
               </div>
             </section>
-          )
+          )}
 
           {page === "liked" && (
             <section className="space-y-3 md:mx-4">
