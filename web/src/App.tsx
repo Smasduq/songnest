@@ -75,6 +75,7 @@ import {
   type PlaylistSummary,
   type SearchHit,
   type Song,
+  type AlbumGroup,
 } from "@/lib/api";
 
 function hitToSong(h: SearchHit): Song {
@@ -122,6 +123,13 @@ export default function App() {
   function back() {
     setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h));
   }
+
+  function onOpenAlbum(album: AlbumGroup) {
+    go("albums");
+    // Store the selected album in state or navigate to albums page
+    // For now, just go to the albums page and the detail will show
+  }
+
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -167,6 +175,37 @@ export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const { theme, setTheme } = useTheme();
   const mainRef = useRef<HTMLElement>(null);
+
+  // Group library songs into album groups for home page recommendations.
+  // Key format: "album-${album}-${artist}" to uniquely identify each album.
+  const albumGroups = useMemo(() => {
+    const groups = new Map<string, AlbumGroup>();
+    for (const song of library) {
+      if (!song.album) continue;
+      const artist = song.artist || "Unknown artist";
+      const key = `album-${song.album}-${artist}`;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key,
+          name: song.album,
+          artist,
+          cover: song.coverUrl || "",
+          songs: [],
+        });
+      }
+      const group = groups.get(key)!;
+      if (!group.songs.some((s) => s.id === song.id)) {
+        group.songs.push(song);
+      }
+    }
+    // Sort groups by song count descending, then alphabetically by name
+    return Array.from(groups.values()).sort((a, b) => {
+      if (b.songs.length !== a.songs.length) {
+        return b.songs.length - a.songs.length;
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [library]);
   const edgeRef = useRef<{
     x: number;
     t0: number;
@@ -1437,6 +1476,62 @@ return (
             </section>
           )}
 
+          )
+
+          {page === "home" && albumGroups.length > 0 && (
+            <section className="space-y-3 md:mx-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-semibold text-foreground">Albums</h2>
+                <button
+                  type="button"
+                  onClick={() => go("albums")}
+                  className="text-sm font-medium text-primary underline hover:text-primary/90"
+                >
+                  Browse all
+                </button>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {albumGroups.length} {albumGroups.length === 1 ? "album" : "albums"}
+                from your library
+              </p>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+                {albumGroups.map((a) => (
+                  <button
+                    key={a.key}
+                    type="button"
+                    onClick={() => onOpenAlbum(a)}
+                    className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
+                  >
+                    <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent">
+                      {a.cover !== "" ? (
+                        <img
+                          src={a.cover}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <Disc3 className="h-8 w-8 text-muted-foreground" />
+                      )}
+                      <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
+                        <Play className="h-7 w-7 fill-foreground text-foreground" />
+                      </span>
+                    </span>
+                    <span className="truncate text-sm font-semibold text-foreground">
+                      {a.name}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {a.artist}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {a.songs.length} {a.songs.length === 1 ? "song" : "songs"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           {page === "library" && (
             <section className="space-y-3 md:mx-4">
               {loadError !== null ? (
@@ -1476,6 +1571,59 @@ return (
               )}
             </section>
           )}
+
+          {page === "albums" && albumGroups.length > 0 && (
+            <section className="space-y-3 md:mx-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-semibold text-foreground">Albums</h2>
+                <button
+                  type="button"
+                  onClick={() => go("home")}
+                  className="text-sm font-medium text-primary underline hover:text-primary/90"
+                >
+                  Home
+                </button>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {albumGroups.length} {albumGroups.length === 1 ? "album" : "albums"}
+                from your library
+              </p>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+                {albumGroups.map((a) => (
+                  <button
+                    key={a.key}
+                    type="button"
+                    onClick={() => onOpenAlbum(a)}
+                    className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
+                  >
+                    <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent">
+                      {a.cover !== "" ? (
+                        <img
+                          src={a.cover}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <Disc3 className="h-8 w-8 text-muted-foreground" />
+                      )}
+                      <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
+                        <Play className="h-7 w-7 fill-foreground text-foreground" />
+                      </span>
+                    </span>
+                    <span className="truncate text-sm font-semibold text-foreground">
+                      {a.name}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {a.artist}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {a.songs.length} {a.songs.length === 1 ? "song" : "songs"}
+                  </button>
+                ))>
+              </div>
+            </section>
+          )
 
           {page === "liked" && (
             <section className="space-y-3 md:mx-4">
