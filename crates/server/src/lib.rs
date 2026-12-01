@@ -2721,6 +2721,136 @@ async fn queue_page(State(s): State<AppState>) -> impl IntoResponse {
     ))
 }
 
+/// A playlist from Deezer's chart payload. Only the fields the home page
+/// cards need are decoded; everything else is ignored.
+#[derive(Deserialize)]
+struct DzPlaylist {
+    id: u64,
+    title: String,
+    #[serde(default)]
+    nb_tracks: u32,
+    #[serde(default)]
+    picture_big: String,
+    #[serde(default)]
+    picture_medium: String,
+    #[serde(default)]
+    picture: String,
+    #[serde(default)]
+    link: String,
+    #[serde(default)]
+    user: Option<DzPlaylistUser>,
+}
+
+#[derive(Deserialize)]
+struct DzPlaylistUser {
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct DzPlaylistList {
+    data: Vec<DzPlaylist>,
+}
+
+/// Full playlist payload: Deezer nests the tracks under `tracks.data`.
+#[derive(Deserialize)]
+struct DzPlaylistFull {
+    tracks: Option<DzSearch>,
+}
+
+impl DzPlaylist {
+    fn cover(&self) -> &str {
+        for candidate in [&self.picture_big, &self.picture_medium, &self.picture] {
+            if !candidate.is_empty() {
+                return candidate;
+            }
+        }
+        ""
+    }
+}
+
+/// Trending playlists: Deezer global chart playlists, top 10.
+async fn api_trending_playlists(State(s): State<AppState>) -> impl IntoResponse {
+    #[derive(Deserialize)]
+    struct Chart {
+        playlists: DzPlaylistList,
+    }
+    // Chart hiccups are not an error for the home page: an empty list just
+    // hides the section until the next load.
+    let Ok(resp) = s.http.get("https://api.deezer.com/chart").send().await else {
+        return Json(Vec::<serde_json::Value>::new()).into_response();
+    };
+    let Ok(chart): Result<Chart, _> = resp.json().await else {
+        return Json(Vec::<serde_json::Value>::new()).into_response();
+    };
+    Json(
+        chart
+            .playlists
+            .data
+            .into_iter()
+            .take(10)
+            .map(|p| {
+                let cover = p.cover().to_string();
+                let creator = p.user.map(|u| u.name).unwrap_or_default();
+                serde_json::json!({
+                    "id": p.id,
+                    "title": p.title,
+                    "creator": creator,
+                    "cover": cover,
+                    "track_count": p.nb_tracks,
+                    "link": p.link,
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
+}
+
+/// Tracks of one Deezer playlist, shaped like `/api/suggest` hits so the
+/// player can queue them directly.
+async fn api_deezer_playlist(
+    Path(id): Path<u64>,
+    State(s): State<AppState>,
+) -> impl IntoResponse {
+    let Ok(resp) = s
+        .http
+        .get(format!("https://api.deezer.com/playlist/{id}"))
+        .send()
+        .await
+    else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let Ok(full): Result<DzPlaylistFull, _> = resp.json().await else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    // Playlist tracks carry only the main artist; skip the per-track
+    // contributor lookups here (30 extra Deezer calls per playlist) and
+    // let the song card show the primary artist.
+    let tracks = full
+        .tracks
+        .map(|t| t.data)
+        .unwrap_or_default()
+        .into_iter()
+        .take(30)
+        .collect::<Vec<_>>();
+    Json(
+        tracks
+            .iter()
+            .map(|t| {
+                serde_json::json!({
+                    "dz": t.id,
+                    "title": t.title,
+                    "artist": display_artists(t),
+                    "album": t.album.title,
+                    "duration": t.duration,
+                    "cover": t.album.cover_big,
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
+}
+
 /// Suggested songs: Deezer global chart, top 10.
 async fn api_suggest(State(s): State<AppState>) -> impl IntoResponse {
     #[derive(Deserialize)]
@@ -4205,6 +4335,8 @@ async fn serve(backend: Backend, port: u16) -> anyhow::Result<()> {
         .route("/api/downloader/recheck", post(api_downloader_recheck))
         .route("/api/downloader/runtime", post(api_downloader_runtime))
         .route("/api/suggest", get(api_suggest))
+        .route("/api/trending-playlists", get(api_trending_playlists))
+        .route("/api/deezer-playlist/:id", get(api_deezer_playlist))
         .route("/api/likes", get(api_likes))
         .route("/api/like", post(api_like).delete(api_unlike))
         .route("/api/playlists", get(api_playlists).post(api_playlist_create))

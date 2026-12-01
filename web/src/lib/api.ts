@@ -172,6 +172,31 @@ export async function fetchSuggestions(): Promise<SearchHit[]> {
   return (await r.json()) as SearchHit[];
 }
 
+export interface TrendingPlaylist {
+  id: number;
+  title: string;
+  creator: string;
+  cover: string;
+  track_count: number;
+  link: string;
+}
+
+/** Deezer chart playlists for the home recommendations. */
+export async function fetchTrendingPlaylists(): Promise<TrendingPlaylist[]> {
+  const r = await fetch(`${apiBase()}/api/trending-playlists`);
+  if (!r.ok) throw new Error(`trending playlists: ${r.status}`);
+  return (await r.json()) as TrendingPlaylist[];
+}
+
+/** Tracks of one Deezer playlist, shaped like search hits. */
+export async function fetchDeezerPlaylistTracks(
+  id: number
+): Promise<SearchHit[]> {
+  const r = await fetch(`${apiBase()}/api/deezer-playlist/${id}`);
+  if (!r.ok) throw new Error(`playlist tracks: ${r.status}`);
+  return (await r.json()) as SearchHit[];
+}
+
 export async function fetchLikes(): Promise<Set<string>> {
   const r = await fetch(`${apiBase()}/api/likes`);
   if (!r.ok) throw new Error(`likes: ${r.status}`);

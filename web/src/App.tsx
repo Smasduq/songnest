@@ -41,8 +41,21 @@ import { PlayerBar } from "@/components/player-bar";
 import { CustomScroller } from "@/components/custom-scroller";
 import { EmptyState, OfflineState } from "@/components/empty-state";
 import { PlaylistPicker } from "@/components/playlist-picker";
+import { CreatePlaylistSheet } from "@/components/create-playlist-sheet";
+import { MediaCard } from "@/components/media-card";
+import { PlaylistsPage } from "@/pages/playlists";
 import Loader from "@/components/ui/loader-15";
-import { Disc3, Heart, Library, Play, SearchX } from "lucide-react";
+import {
+  ChevronLeft,
+  Disc3,
+  Download,
+  Heart,
+  Library,
+  ListMusic,
+  Play,
+  Plus,
+  SearchX,
+} from "lucide-react";
 import { SongCard, type DlState, type SwipeLeftKind } from "@/components/song-card";
 import { useCurrentTrack, usePlayer } from "@/player/store";
 import { initBackgroundPlayer } from "@/native/background-player";
@@ -61,6 +74,8 @@ import {
   fetchLikes,
   fetchPlaylists,
   fetchSuggestions,
+  fetchTrendingPlaylists,
+  fetchDeezerPlaylistTracks,
   refreshArtists,
   addSongToPlaylist,
   createPlaylist,
@@ -75,6 +90,7 @@ import {
   type PlaylistSummary,
   type SearchHit,
   type Song,
+  type TrendingPlaylist,
 } from "@/lib/api";
 import type { AlbumGroup } from "@/pages/albums";
 
@@ -137,11 +153,13 @@ export default function App() {
   const [searching, setSearching] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchHit[]>([]);
+  const [trendingPlaylists, setTrendingPlaylists] = useState<TrendingPlaylist[]>([]);
   const [likes, setLikes] = useState<Set<string>>(new Set());
   const [likedRows, setLikedRows] = useState<LikedRow[]>([]);
   const [dl, setDl] = useState<Record<string, { state: DlState; progress: number }>>({});
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
   const [playlistPickerSong, setPlaylistPickerSong] = useState<Song | null>(null);
+  const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false);
   const [pending, setPending] = useState<Set<string>>(() => new Set());
   const [toast, setToast] = useState<{
     id: number;
@@ -172,6 +190,12 @@ export default function App() {
   }
   const [sheetOpen, setSheetOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [libraryView, setLibraryView] = useState<"overview" | "downloaded">("overview");
+
+  // Always land on the section picker when the Library page is opened.
+  useEffect(() => {
+    if (page === "library") setLibraryView("overview");
+  }, [page]);
   const [health, setHealth] = useState<Health | null>(null);
   const { theme, setTheme } = useTheme();
   const mainRef = useRef<HTMLElement>(null);
@@ -361,6 +385,13 @@ export default function App() {
     showToast(`Added to ${p.name}`);
   }
 
+  async function createEmptyPlaylist(name: string): Promise<void> {
+    const p = await createPlaylist(name);
+    await refreshPlaylists();
+    setCreatePlaylistOpen(false);
+    showToast(`Created ${p.name}`);
+  }
+
   // Background player boot (once): native phone engine when available,
   // desktop tray/MediaSession wiring otherwise. Never blocks first paint.
   useEffect(() => {
@@ -387,6 +418,13 @@ export default function App() {
         })
         .catch(() => {
           if (!cancelled) setSuggestions([]);
+        });
+      fetchTrendingPlaylists()
+        .then((next) => {
+          if (!cancelled) setTrendingPlaylists(next);
+        })
+        .catch(() => {
+          if (!cancelled) setTrendingPlaylists([]);
         });
       refreshLikes();
       refreshPlaylists();
@@ -631,6 +669,40 @@ export default function App() {
     } else {
       store.getState().playTrack(song);
     }
+  }
+
+  /** Play a trending playlist: the first track starts now, the rest are
+   *  resolved one at a time and appended as they become playable. Firing
+   *  every resolve at once would stampede yt-dlp. */
+  async function playTrendingPlaylist(p: TrendingPlaylist) {
+    showToast(`Loading ${p.title}…`);
+    let tracks: SearchHit[];
+    try {
+      tracks = await fetchDeezerPlaylistTracks(p.id);
+    } catch {
+      showToast("Couldn't load that playlist");
+      return;
+    }
+    const [first, ...rest] = tracks;
+    if (first === undefined) {
+      showToast("That playlist has no playable tracks");
+      return;
+    }
+    playHit(first);
+    showToast(`Playing ${p.title}`);
+    void (async () => {
+      for (const hit of rest) {
+        try {
+          const full = await resolveTrack(hit.dz);
+          const already = store
+            .getState()
+            .queue.some((t) => t.id === full.id);
+          if (!already) store.getState().enqueue(full);
+        } catch {
+          // Skip tracks yt-dlp can't match instead of leaving a dead row.
+        }
+      }
+    })();
   }
 
   /** Wrong song? Force a fresh YouTube search and swap the stream in place. */
@@ -1476,8 +1548,6 @@ return (
             </section>
           )}
 
-          )
-
           {page === "home" && albumGroups.length > 0 && (
             <section className="space-y-3 md:mx-4">
               <div className="flex items-center justify-between">
@@ -1532,42 +1602,251 @@ return (
             </section>
           )}
 
-          {page === "library" && (
+          {page === "home" && trendingPlaylists.length > 0 && (
             <section className="space-y-3 md:mx-4">
-              {loadError !== null ? (
-                <OfflineState
-                  detail={loadError}
-                  onRetry={() => {
-                    refreshLibrary();
-                    fetchHealth()
-                      .then(setHealth)
-                      .catch(() => setHealth(null));
-                  }}
-                />
-              ) : visibleLibrary.length === 0 ? (
-                <EmptyState
-                  icon={Library}
-                  variant="inline"
-                  title="Your library is empty"
-                  body="Nothing downloaded yet — pick a song below or search above, then ⋯ → Download."
-                />
-              ) : (
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-3 2xl:grid-cols-[repeat(2,minmax(0,1fr))]">
-                  <AnimatePresence initial={false}>
-                    {visibleLibrary.map((t) => (
-                      <Anim key={`lib-${t.id}`} id={`lib-${t.id}`}>
-                        {cardFor(
-                          t,
-                          null,
-                          `lib-${t.id}`,
-                          () => playSong(t),
-                          t.id === activeTrack?.id,
-                          "delete"
-                        )}
-                      </Anim>
-                    ))}
-                  </AnimatePresence>
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-semibold text-foreground">
+                  Trending playlists
+                </h2>
+                <span className="text-sm text-muted-foreground">
+                  From Deezer charts
+                </span>
+              </div>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+                {trendingPlaylists.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => void playTrendingPlaylist(p)}
+                    className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
+                  >
+                    <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent">
+                      {p.cover !== "" ? (
+                        <img
+                          src={p.cover}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <ListMusic className="h-8 w-8 text-muted-foreground" />
+                      )}
+                      <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
+                        <Play className="h-7 w-7 fill-foreground text-foreground" />
+                      </span>
+                    </span>
+                    <span className="truncate text-sm font-semibold text-foreground">
+                      {p.title}
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {p.creator !== "" ? p.creator : "Deezer"}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {p.track_count}{" "}
+                      {p.track_count === 1 ? "song" : "songs"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {page === "library" && (
+            <section className="space-y-6 md:mx-4">
+              {/* Header */}
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
+                    Your collection
+                  </p>
+                  <h1 className="mt-1 text-3xl font-bold tracking-tight text-foreground">
+                    Your Library
+                  </h1>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setCreatePlaylistOpen(true)}
+                  className="flex items-center gap-2 rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-foreground/90"
+                >
+                  <Plus className="h-4 w-4" />
+                  New playlist
+                </button>
+              </div>
+
+              {/* Landing: downloaded songs entry, then playlists + albums */}
+              {libraryView === "overview" ? (
+                <div className="space-y-8">
+                  <button
+                    type="button"
+                    onClick={() => setLibraryView("downloaded")}
+                    className="group flex w-full items-center gap-4 rounded-xl bg-foreground/[0.06] p-3 text-left transition-colors hover:bg-foreground/[0.1]"
+                  >
+                    <span className="relative flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-foreground/30 via-foreground/15 to-transparent text-foreground shadow">
+                      <Download className="h-7 w-7" />
+                      <span
+                        aria-hidden
+                        className="absolute inset-0 flex items-center justify-center bg-background/50 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                      >
+                        <Play className="h-5 w-5 fill-foreground text-foreground" />
+                      </span>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-bold text-foreground">
+                        Downloaded songs
+                      </span>
+                      <span className="mt-0.5 block text-sm text-muted-foreground">
+                        {visibleLibrary.length}{" "}
+                        {visibleLibrary.length === 1 ? "song" : "songs"}
+                      </span>
+                    </span>
+                    <span
+                      aria-hidden
+                      className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                    </span>
+                  </button>
+
+                  {/* Playlists */}
+                  <div className="space-y-3">
+                    <div className="flex items-baseline justify-between px-1">
+                      <h2 className="text-lg font-semibold text-foreground">
+                        Playlists
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setCreatePlaylistOpen(true)}
+                        className="text-sm font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        New
+                      </button>
+                    </div>
+                    {playlists.length > 0 ? (
+                      <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
+                        {playlists.map((p) => (
+                          <MediaCard
+                            key={p.id}
+                            cover={p.cover}
+                            title={p.name}
+                            subtitle={`${p.track_count} ${
+                              p.track_count === 1 ? "song" : "songs"
+                            }`}
+                            fallback={
+                              <ListMusic className="h-8 w-8 text-muted-foreground" />
+                            }
+                            onOpen={() => go("playlists")}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyState
+                        icon={ListMusic}
+                        variant="inline"
+                        title="No playlists yet"
+                        body="Create a new playlist with the + button in the navigation bar."
+                      />
+                    )}
+                  </div>
+
+                  {/* Albums */}
+                  <div className="space-y-3">
+                    <div className="flex items-baseline justify-between px-1">
+                      <h2 className="text-lg font-semibold text-foreground">
+                        Albums
+                      </h2>
+                      <span className="text-sm text-muted-foreground">
+                        {albumGroups.length}{" "}
+                        {albumGroups.length === 1 ? "album" : "albums"}
+                      </span>
+                    </div>
+                    {albumGroups.length > 0 ? (
+                      <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
+                        {albumGroups.map((a) => (
+                          <MediaCard
+                            key={a.key}
+                            cover={a.cover}
+                            title={a.name}
+                            subtitle={`${a.artist} · ${a.songs.length} ${
+                              a.songs.length === 1 ? "song" : "songs"
+                            }`}
+                            fallback={
+                              <Disc3 className="h-8 w-8 text-muted-foreground" />
+                            }
+                            onOpen={() => onOpenAlbum(a)}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyState
+                        icon={Disc3}
+                        variant="inline"
+                        title="No albums yet"
+                        body="Add songs to your library to see albums here."
+                      />
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      onClick={() => setLibraryView("overview")}
+                      className="flex items-center gap-1 rounded-full py-1 pl-1 pr-3 text-sm font-medium text-muted-foreground hover:text-foreground"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      Library
+                    </button>
+                  </div>
+
+                  {/* Songs */}
+                  {loadError !== null ? (
+                    <OfflineState
+                      detail={loadError}
+                      onRetry={() => {
+                        refreshLibrary();
+                        fetchHealth()
+                          .then(setHealth)
+                          .catch(() => setHealth(null));
+                      }}
+                    />
+                  ) : visibleLibrary.length === 0 ? (
+                    <EmptyState
+                      icon={Library}
+                      variant="inline"
+                      title="Your library is empty"
+                      body="Nothing downloaded yet — pick a song below or search above, then ⋯ → Download."
+                    />
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex items-baseline justify-between px-1">
+                        <h2 className="text-lg font-semibold text-foreground">
+                          Songs
+                        </h2>
+                        <span className="text-sm text-muted-foreground">
+                          {visibleLibrary.length}{" "}
+                          {visibleLibrary.length === 1 ? "song" : "songs"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
+                        <AnimatePresence initial={false}>
+                          {visibleLibrary.map((t) => (
+                            <Anim key={`lib-${t.id}`} id={`lib-${t.id}`}>
+                              {cardFor(
+                                t,
+                                null,
+                                `lib-${t.id}`,
+                                () => playSong(t),
+                                t.id === activeTrack?.id,
+                                "delete"
+                              )}
+                            </Anim>
+                          ))}
+                        </AnimatePresence>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </section>
           )}
@@ -1810,7 +2089,11 @@ return (
               <MiniPlayer onOpen={() => setSheetOpen(true)} />
             </div>
             <MobileSeekBar />
-            <MobileNav page={page} onNavigate={go} />
+            <MobileNav
+              page={page}
+              onNavigate={go}
+              onCreatePlaylist={() => setCreatePlaylistOpen(true)}
+            />
           </div>
         </div>
       </div>
@@ -1887,6 +2170,12 @@ return (
           onClose={() => setPlaylistPickerSong(null)}
           onPick={(id) => addSongToPlaylistById(id, playlistPickerSong)}
           onCreate={(name) => createPlaylistWithSong(name, playlistPickerSong)}
+        />
+      )}
+      {createPlaylistOpen && (
+        <CreatePlaylistSheet
+          onClose={() => setCreatePlaylistOpen(false)}
+          onCreate={createEmptyPlaylist}
         />
       )}
 

@@ -72,10 +72,13 @@ export function NowPlayingSheet({
   // swipe up enters fullscreen (queue mode), swipe down steps back out:
   // fullscreen -> normal -> dismissed
   function snapDetent(_: unknown, info: { offset: { y: number }; velocity: { y: number } }) {
+    // Swipe up (negative offset / upward velocity) → enter fullscreen/queue mode
     if (info.offset.y < -80 || info.velocity.y < -600) {
       setFull(true);
       return;
     }
+    // Swipe down (positive offset / downward velocity) from normal → dismiss;
+    // from fullscreen → exit fullscreen
     if (info.offset.y > 80 || info.velocity.y > 600) {
       if (full) setFull(false);
       else onClose();
@@ -399,7 +402,7 @@ export function NowPlayingSheet({
             )}
             {!full && (
               <div data-no-dismiss-drag>
-                <h3 className="mb-2 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
+                <h3 className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
                   Lyrics
                 </h3>
                 <LyricsPanel
