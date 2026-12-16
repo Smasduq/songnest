@@ -55,6 +55,7 @@ import {
   Play,
   Plus,
   SearchX,
+  Shuffle,
 } from "lucide-react";
 import { SongCard, type DlState, type SwipeLeftKind } from "@/components/song-card";
 import { useCurrentTrack, usePlayer } from "@/player/store";
@@ -144,6 +145,7 @@ const LIBRARY_FILTERS = [
   { id: "songs", label: "Songs" },
   { id: "playlists", label: "Playlists" },
   { id: "albums", label: "Albums" },
+  { id: "liked", label: "Liked" },
 ] as const;
 
 export default function App() {
@@ -212,7 +214,7 @@ export default function App() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [libraryFilter, setLibraryFilter] = useState<
-    "all" | "songs" | "playlists" | "albums"
+    "all" | "songs" | "playlists" | "albums" | "liked"
   >("all");
 
   // Always open the Library on the full list; clear playlist detail when
@@ -1835,9 +1837,9 @@ return (
                 })}
               </div>
 
-              {/* All: one list of collections */}
+              {/* ── All: single list of collections ── */}
               {libraryFilter === "all" &&
-                (visibleLibrary.length + playlists.length + albumGroups.length ===
+                (visibleLibrary.length + playlists.length + albumGroups.length + likedSongs.length ===
                 0 ? (
                   <EmptyState
                     icon={Library}
@@ -1847,6 +1849,26 @@ return (
                   />
                 ) : (
                   <div className="space-y-1">
+                    {/* Liked Songs — pinned at top like Spotify */}
+                    {likedSongs.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setLibraryFilter("liked")}
+                        className="group flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-foreground/[0.06]"
+                      >
+                        <span className="relative flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-gradient-to-br from-purple-600 via-blue-500 to-teal-400">
+                          <Heart className="h-5 w-5 fill-white text-white" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-foreground">
+                            Liked Songs
+                          </span>
+                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                            {likedSongs.length} {likedSongs.length === 1 ? "song" : "songs"}
+                          </span>
+                        </span>
+                      </button>
+                    )}
                     {visibleLibrary.length > 0 && (
                       <LibraryRow
                         cover=""
@@ -1894,7 +1916,7 @@ return (
                   </div>
                 ))}
 
-              {/* Songs */}
+              {/* ── Songs ── */}
               {libraryFilter === "songs" &&
                 (loadError !== null ? (
                   <OfflineState
@@ -1914,25 +1936,66 @@ return (
                     body="Nothing downloaded yet — pick a song below or search above, then ⋯ → Download."
                   />
                 ) : (
-                  <div className="space-y-1">
-                    <AnimatePresence initial={false}>
-                      {visibleLibrary.map((t) => (
-                        <Anim key={`lib-${t.id}`} id={`lib-${t.id}`}>
-                          {cardFor(
-                            t,
-                            null,
-                            `lib-${t.id}`,
-                            () => playSong(t),
-                            t.id === activeTrack?.id,
-                            "delete"
-                          )}
-                        </Anim>
-                      ))}
-                    </AnimatePresence>
-                  </div>
+                  <>
+                    {/* Summary + actions */}
+                    <div className="flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm text-muted-foreground">
+                          {visibleLibrary.length}{" "}
+                          {visibleLibrary.length === 1 ? "song" : "songs"} downloaded
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const shuffled = [...visibleLibrary].sort(
+                            () => Math.random() - 0.5
+                          );
+                          if (shuffled.length === 0) return;
+                          const [first, ...rest] = shuffled;
+                          playSong(first);
+                          for (const s of rest) store.getState().enqueue(s);
+                          showToast(`Shuffling ${shuffled.length} songs`);
+                        }}
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+                        aria-label="Shuffle all"
+                      >
+                        <Shuffle className="h-5 w-5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (visibleLibrary.length === 0) return;
+                          const [first, ...rest] = visibleLibrary;
+                          playSong(first);
+                          for (const s of rest) store.getState().enqueue(s);
+                        }}
+                        className="flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition-transform active:scale-95"
+                      >
+                        <Play className="h-4 w-4 fill-current" />
+                        Play
+                      </button>
+                    </div>
+                    <div className="space-y-1">
+                      <AnimatePresence initial={false}>
+                        {visibleLibrary.map((t) => (
+                          <Anim key={`lib-${t.id}`} id={`lib-${t.id}`}>
+                            {cardFor(
+                              t,
+                              null,
+                              `lib-${t.id}`,
+                              () => playSong(t),
+                              t.id === activeTrack?.id,
+                              "delete"
+                            )}
+                          </Anim>
+                        ))}
+                      </AnimatePresence>
+                    </div>
+                  </>
                 ))}
 
-              {/* Playlists */}
+              {/* ── Playlists ── */}
               {libraryFilter === "playlists" &&
                 (playlists.length === 0 ? (
                   <EmptyState
@@ -1942,28 +2005,44 @@ return (
                     body="Create a new playlist with the + button above."
                   />
                 ) : (
-                  <div className="space-y-1">
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
                     {playlists.map((p) => (
-                      <LibraryRow
+                      <button
                         key={`pl-${p.id}`}
-                        cover={p.cover}
-                        title={p.name}
-                        subtitle={`Playlist · ${p.track_count} ${
-                          p.track_count === 1 ? "song" : "songs"
-                        }`}
-                        fallback={
-                          <ListMusic className="h-5 w-5 text-muted-foreground" />
-                        }
-                        onOpen={() => {
+                        type="button"
+                        onClick={() => {
                           go("playlists");
                           void openPlaylistDetail(p.id);
                         }}
-                      />
+                        className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
+                      >
+                        <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-primary/20 via-foreground/10 to-transparent">
+                          {p.cover !== "" ? (
+                            <img
+                              src={p.cover}
+                              alt=""
+                              className="h-full w-full object-cover"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <ListMusic className="h-8 w-8 text-muted-foreground" />
+                          )}
+                          <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
+                            <Play className="h-7 w-7 fill-foreground text-foreground" />
+                          </span>
+                        </span>
+                        <span className="truncate text-sm font-semibold text-foreground">
+                          {p.name}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {p.track_count} {p.track_count === 1 ? "song" : "songs"}
+                        </span>
+                      </button>
                     ))}
                   </div>
                 ))}
 
-              {/* Albums */}
+              {/* ── Albums ── */}
               {libraryFilter === "albums" &&
                 (albumGroups.length === 0 ? (
                   <EmptyState
@@ -1973,22 +2052,117 @@ return (
                     body="Download a full album and it lands here."
                   />
                 ) : (
-                  <div className="space-y-1">
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
                     {albumGroups.map((a) => (
-                      <LibraryRow
+                      <button
                         key={a.key}
-                        cover={a.cover}
-                        title={a.name}
-                        subtitle={`Album · ${a.artist} · ${a.songs.length} ${
-                          a.songs.length === 1 ? "song" : "songs"
-                        }`}
-                        fallback={
-                          <Disc3 className="h-5 w-5 text-muted-foreground" />
-                        }
-                        onOpen={() => onOpenAlbum(a)}
-                      />
+                        type="button"
+                        onClick={() => onOpenAlbum(a)}
+                        className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
+                      >
+                        <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent">
+                          {a.cover !== "" ? (
+                            <img
+                              src={a.cover}
+                              alt=""
+                              className="h-full w-full object-cover"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <Disc3 className="h-8 w-8 text-muted-foreground" />
+                          )}
+                          <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
+                            <Play className="h-7 w-7 fill-foreground text-foreground" />
+                          </span>
+                        </span>
+                        <span className="truncate text-sm font-semibold text-foreground">
+                          {a.name}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {a.artist}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {a.songs.length} {a.songs.length === 1 ? "song" : "songs"}
+                        </span>
+                      </button>
                     ))}
                   </div>
+                ))}
+
+              {/* ── Liked Songs ── */}
+              {libraryFilter === "liked" &&
+                (likedSongs.length === 0 ? (
+                  <EmptyState
+                    icon={Heart}
+                    variant="inline"
+                    title="Nothing liked yet"
+                    body="Use ⋯ → Like on any song and it lands here."
+                  />
+                ) : (
+                  <>
+                    {/* Liked header with gradient */}
+                    <div className="flex items-center gap-4">
+                      <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-purple-600 via-blue-500 to-teal-400 shadow-md">
+                        <Heart className="h-7 w-7 fill-white text-white" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h2 className="text-lg font-bold text-foreground">Liked Songs</h2>
+                        <p className="text-sm text-muted-foreground">
+                          {likedSongs.length}{" "}
+                          {likedSongs.length === 1 ? "song" : "songs"}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const shuffled = [...likedSongs].sort(
+                            () => Math.random() - 0.5
+                          );
+                          if (shuffled.length === 0) return;
+                          const [first, ...rest] = shuffled;
+                          playSong(first);
+                          for (const s of rest) store.getState().enqueue(s);
+                          showToast(`Shuffling ${shuffled.length} liked songs`);
+                        }}
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+                        aria-label="Shuffle liked songs"
+                      >
+                        <Shuffle className="h-5 w-5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (likedSongs.length === 0) return;
+                          const [first, ...rest] = likedSongs;
+                          playSong(first);
+                          for (const s of rest) store.getState().enqueue(s);
+                        }}
+                        className="flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition-transform active:scale-95"
+                      >
+                        <Play className="h-4 w-4 fill-current" />
+                        Play
+                      </button>
+                    </div>
+                    <div className="space-y-1">
+                      <AnimatePresence initial={false}>
+                        {likedSongs.map((t) => {
+                          const k = `liked-${t.id}`;
+                          return (
+                            <Anim key={k} id={k}>
+                              {cardFor(
+                                t,
+                                dzOf(t),
+                                k,
+                                () => playSong(t),
+                                t.id === activeTrack?.id,
+                                isDownloaded(t) ? "like" : "download"
+                              )}
+                            </Anim>
+                          );
+                        })}
+                      </AnimatePresence>
+                    </div>
+                  </>
                 ))}
             </section>
           )}
