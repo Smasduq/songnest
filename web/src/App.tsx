@@ -51,6 +51,7 @@ import {
   Heart,
   Library,
   ListMusic,
+  Loader2,
   Play,
   Plus,
   SearchX,
@@ -65,19 +66,25 @@ import {
   deleteTrack,
   dzOf,
   enqueueDownload,
+  enqueueAlbum,
   fetchDownloader,
   fetchHealth,
   postDownloaderUpdate,
   fetchLibrary,
   fetchLikedRows,
   fetchLikes,
+  fetchPlaylist,
   fetchPlaylists,
   fetchSuggestions,
+  fetchTrendingAlbums,
   fetchTrendingPlaylists,
   fetchDeezerPlaylistTracks,
   refreshArtists,
   addSongToPlaylist,
   createPlaylist,
+  deletePlaylist,
+  removeSongFromPlaylist,
+  playlistTrackToSong,
   likeKeyFor,
   resolveTrack,
   searchSongs,
@@ -86,9 +93,11 @@ import {
   type DownloaderStatus,
   type Health,
   type LikedRow,
+  type Playlist,
   type PlaylistSummary,
   type SearchHit,
   type Song,
+  type TrendingAlbum,
   type TrendingPlaylist,
 } from "@/lib/api";
 import type { AlbumGroup } from "@/pages/albums";
@@ -161,10 +170,15 @@ export default function App() {
   const [searchFailed, setSearchFailed] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchHit[]>([]);
   const [trendingPlaylists, setTrendingPlaylists] = useState<TrendingPlaylist[]>([]);
+  const [trendingAlbums, setTrendingAlbums] = useState<TrendingAlbum[]>([]);
+  /** Album id -> in-flight full-album download state. */
+  const [albumDl, setAlbumDl] = useState<Record<number, "working" | "done">>({});
   const [likes, setLikes] = useState<Set<string>>(new Set());
   const [likedRows, setLikedRows] = useState<LikedRow[]>([]);
   const [dl, setDl] = useState<Record<string, { state: DlState; progress: number }>>({});
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
+  const [openPlaylist, setOpenPlaylist] = useState<Playlist | null>(null);
+  const [playlistLoading, setPlaylistLoading] = useState(false);
   const [playlistPickerSong, setPlaylistPickerSong] = useState<Song | null>(null);
   const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false);
   const [pending, setPending] = useState<Set<string>>(() => new Set());
@@ -201,45 +215,66 @@ export default function App() {
     "all" | "songs" | "playlists" | "albums"
   >("all");
 
-  // Always open the Library on the full list.
+  // Always open the Library on the full list; clear playlist detail when
+  // navigating away from the playlists page.
   useEffect(() => {
     if (page === "library") setLibraryFilter("all");
+    if (page !== "playlists") setOpenPlaylist(null);
   }, [page]);
   const [health, setHealth] = useState<Health | null>(null);
   const { theme, setTheme } = useTheme();
   const mainRef = useRef<HTMLElement>(null);
   const library = usePlayer((s) => s.library);
 
-  // Group library songs into album groups for home page recommendations.
-  // Key format: "album-${album}-${artist}" to uniquely identify each album.
+  // Group downloaded songs into albums. An album only counts once every one
+  // of its Deezer tracks is in the library — a single downloaded song must
+  // not invent an album entry. Legacy rows without album identity are
+  // backfilled by the refresh-artists pass on load.
   const albumGroups = useMemo(() => {
     const groups = new Map<string, AlbumGroup>();
     for (const song of library) {
       if (!song.album) continue;
       const artist = song.artist || "Unknown artist";
-      const key = `album-${song.album}-${artist}`;
+      const albumId = song.albumId ?? 0;
+      const key =
+        albumId > 0 ? `album-${albumId}` : `album-${song.album}-${artist}`;
       if (!groups.has(key)) {
         groups.set(key, {
           key,
+          id: albumId > 0 ? albumId : null,
           name: song.album,
           artist,
           cover: song.coverUrl || "",
           songs: [],
+          totalTracks: song.albumTracks ?? 0,
         });
       }
       const group = groups.get(key)!;
+      if (group.totalTracks === 0 && (song.albumTracks ?? 0) > 0) {
+        group.totalTracks = song.albumTracks ?? 0;
+      }
       if (!group.songs.some((s) => s.id === song.id)) {
         group.songs.push(song);
       }
     }
     // Sort groups by song count descending, then alphabetically by name
-    return Array.from(groups.values()).sort((a, b) => {
-      if (b.songs.length !== a.songs.length) {
-        return b.songs.length - a.songs.length;
-      }
-      return a.name.localeCompare(b.name);
-    });
+    return Array.from(groups.values())
+      .filter((g) => g.totalTracks > 0 && g.songs.length >= g.totalTracks)
+      .sort((a, b) => {
+        if (b.songs.length !== a.songs.length) {
+          return b.songs.length - a.songs.length;
+        }
+        return a.name.localeCompare(b.name);
+      });
   }, [library]);
+  // Home suggestions: chart albums the user does not already own in full.
+  const suggestedAlbums = useMemo(
+    () =>
+      trendingAlbums.filter(
+        (album) => !albumGroups.some((group) => group.id === album.id)
+      ),
+    [trendingAlbums, albumGroups]
+  );
   const edgeRef = useRef<{
     x: number;
     t0: number;
@@ -401,6 +436,43 @@ export default function App() {
     showToast(`Created ${p.name}`);
   }
 
+  async function openPlaylistDetail(id: number) {
+    setPlaylistLoading(true);
+    try {
+      const full = await fetchPlaylist(id);
+      setOpenPlaylist(full);
+    } catch {
+      showToast("Couldn't load playlist");
+    } finally {
+      setPlaylistLoading(false);
+    }
+  }
+
+  async function handleDeletePlaylist(id: number) {
+    const name = openPlaylist?.name ?? playlists.find((p) => p.id === id)?.name ?? "playlist";
+    try {
+      await deletePlaylist(id);
+      setOpenPlaylist(null);
+      await refreshPlaylists();
+      showToast(`Deleted ${name}`);
+    } catch {
+      showToast("Couldn't delete playlist");
+    }
+  }
+
+  async function handleRemoveFromPlaylist(playlistId: number, key: string) {
+    try {
+      await removeSongFromPlaylist(playlistId, key);
+      // Refresh the open playlist detail
+      const updated = await fetchPlaylist(playlistId);
+      setOpenPlaylist(updated);
+      await refreshPlaylists();
+      showToast("Removed from playlist");
+    } catch {
+      showToast("Couldn't remove song");
+    }
+  }
+
   // Background player boot (once): native phone engine when available,
   // desktop tray/MediaSession wiring otherwise. Never blocks first paint.
   useEffect(() => {
@@ -435,14 +507,21 @@ export default function App() {
         .catch(() => {
           if (!cancelled) setTrendingPlaylists([]);
         });
+      fetchTrendingAlbums()
+        .then((next) => {
+          if (!cancelled) setTrendingAlbums(next);
+        })
+        .catch(() => {
+          if (!cancelled) setTrendingAlbums([]);
+        });
       refreshLikes();
       refreshPlaylists();
       // self-heal rows stored before full artist credits shipped, then
       // reload whatever changed so cards + now playing show every artist
       refreshArtists()
-        .then(({ tracks_updated, likes_updated }) => {
+        .then(({ tracks_updated, likes_updated, albums_updated }) => {
           if (cancelled) return;
-          if (tracks_updated > 0) refreshLibrary();
+          if (tracks_updated > 0 || albums_updated > 0) refreshLibrary();
           if (likes_updated > 0) refreshLikes();
         })
         .catch(() => {});
@@ -712,6 +791,56 @@ export default function App() {
         }
       }
     })();
+  }
+
+  /** Download a suggested album in full. The server queues every missing
+   *  track; the album only appears in the Library once all of them land. */
+  async function downloadAlbum(album: TrendingAlbum) {
+    if (albumDl[album.id] === "working") return;
+    setAlbumDl((prev) => ({ ...prev, [album.id]: "working" }));
+    let total = 0;
+    try {
+      const res = await enqueueAlbum(album.id);
+      total = res.total;
+      if (total === 0) {
+        showToast("Couldn't read that album's track list");
+      } else if (res.enqueued === 0) {
+        showToast("Album is already queued or downloaded");
+      } else {
+        showToast(
+          `Downloading ${album.title} — ${res.enqueued} of ${total} songs`
+        );
+      }
+    } catch {
+      showToast("Couldn't start that album download");
+    }
+    if (total === 0) {
+      setAlbumDl((prev) => {
+        const next = { ...prev };
+        delete next[album.id];
+        return next;
+      });
+      return;
+    }
+    // Poll until every track is in the library (or give up quietly).
+    const deadline = Date.now() + 15 * 60_000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => window.setTimeout(r, 5000));
+      await refreshLibrary();
+      const have = store
+        .getState()
+        .library.filter((s) => (s.albumId ?? 0) === album.id).length;
+      if (have >= total) {
+        setAlbumDl((prev) => ({ ...prev, [album.id]: "done" }));
+        showToast(`${album.title} added to your library`);
+        return;
+      }
+    }
+    setAlbumDl((prev) => {
+      const next = { ...prev };
+      delete next[album.id];
+      return next;
+    });
   }
 
   /** Wrong song? Force a fresh YouTube search and swap the stream in place. */
@@ -1557,56 +1686,64 @@ return (
             </section>
           )}
 
-          {page === "home" && albumGroups.length > 0 && (
+          {page === "home" && suggestedAlbums.length > 0 && (
             <section className="space-y-3 md:mx-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-xl font-semibold text-foreground">Albums</h2>
+                <h2 className="text-xl font-semibold text-foreground">
+                  New albums
+                </h2>
                 <button
                   type="button"
                   onClick={() => go("albums")}
                   className="text-sm font-medium text-primary underline hover:text-primary/90"
                 >
-                  Browse all
+                  Your albums
                 </button>
               </div>
-              <p className="text-sm text-muted-foreground">
-                {albumGroups.length} {albumGroups.length === 1 ? "album" : "albums"}
-                from your library
-              </p>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
-                {albumGroups.map((a) => (
-                  <button
-                    key={a.key}
-                    type="button"
-                    onClick={() => onOpenAlbum(a)}
-                    className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
-                  >
-                    <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent">
-                      {a.cover !== "" ? (
-                        <img
-                          src={a.cover}
-                          alt=""
-                          className="h-full w-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <Disc3 className="h-8 w-8 text-muted-foreground" />
-                      )}
-                      <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
-                        <Play className="h-7 w-7 fill-foreground text-foreground" />
+                {suggestedAlbums.map((a) => {
+                  const state = albumDl[a.id];
+                  return (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => void downloadAlbum(a)}
+                      disabled={state === "working"}
+                      className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08] disabled:opacity-70"
+                    >
+                      <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent">
+                        {a.cover !== "" ? (
+                          <img
+                            src={a.cover}
+                            alt=""
+                            className="h-full w-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <Disc3 className="h-8 w-8 text-muted-foreground" />
+                        )}
+                        <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
+                          {state === "working" ? (
+                            <Loader2 className="h-7 w-7 animate-spin text-foreground" />
+                          ) : (
+                            <Download className="h-7 w-7 text-foreground" />
+                          )}
+                        </span>
                       </span>
-                    </span>
-                    <span className="truncate text-sm font-semibold text-foreground">
-                      {a.name}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {a.artist}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {a.songs.length} {a.songs.length === 1 ? "song" : "songs"}
-                    </span>
-                  </button>
-                ))}
+                      <span className="truncate text-sm font-semibold text-foreground">
+                        {a.title}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {a.artist}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {state === "working"
+                          ? "Downloading…"
+                          : "Tap to download album"}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -1734,7 +1871,10 @@ return (
                         fallback={
                           <ListMusic className="h-5 w-5 text-muted-foreground" />
                         }
-                        onOpen={() => go("playlists")}
+                        onOpen={() => {
+                          go("playlists");
+                          void openPlaylistDetail(p.id);
+                        }}
                       />
                     ))}
                     {albumGroups.map((a) => (
@@ -1814,7 +1954,10 @@ return (
                         fallback={
                           <ListMusic className="h-5 w-5 text-muted-foreground" />
                         }
-                        onOpen={() => go("playlists")}
+                        onOpen={() => {
+                          go("playlists");
+                          void openPlaylistDetail(p.id);
+                        }}
                       />
                     ))}
                   </div>
@@ -1827,7 +1970,7 @@ return (
                     icon={Disc3}
                     variant="inline"
                     title="No albums yet"
-                    body="Add songs to your library to see albums here."
+                    body="Download a full album and it lands here."
                   />
                 ) : (
                   <div className="space-y-1">
@@ -1864,7 +2007,7 @@ return (
               </div>
               <p className="text-sm text-muted-foreground">
                 {albumGroups.length} {albumGroups.length === 1 ? "album" : "albums"}
-                from your library
+                downloaded in full
               </p>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
                 {albumGroups.map((a) => (
@@ -1972,39 +2115,45 @@ return (
           {page === "update" && <UpdatePage />}
           {page === "playlists" && (
             <div className="md:mx-4">
-              <h2 className="text-xl font-semibold text-foreground">Playlists</h2>
-              <p className="text-sm text-muted-foreground">Build your own collections from search results and your library.</p>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
-                {playlists.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => window.alert(`Playlist: ${p.name}`)}
-                    className="group relative flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
-                  >
-                    <span className="mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent">
-                      {p.cover !== "" ? (
-                        <img
-                          src={p.cover}
-                          alt=""
-                          className="h-full w-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <span className="h-8 w-8 text-muted-foreground">🎵</span>
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-foreground">
-                        {p.name}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {p.track_count} {p.track_count === 1 ? "song" : "songs"}
-                      </span>
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <PlaylistsPage
+                playlists={playlists}
+                playlist={openPlaylist}
+                loading={playlistLoading}
+                onOpen={(id) => void openPlaylistDetail(id)}
+                onBack={() => setOpenPlaylist(null)}
+                onCreate={async (name) => {
+                  const p = await createPlaylist(name);
+                  await refreshPlaylists();
+                  showToast(`Created ${p.name}`);
+                }}
+                onDelete={(id) => void handleDeletePlaylist(id)}
+                onPlayAll={(songs) => {
+                  if (songs.length === 0) return;
+                  const [first, ...rest] = songs;
+                  playSong(first);
+                  for (const s of rest) {
+                    store.getState().enqueue(s);
+                  }
+                  if (songs.length > 1) showToast(`Playing ${songs.length} songs`);
+                }}
+                onRemove={
+                  openPlaylist
+                    ? (key) => void handleRemoveFromPlaylist(openPlaylist.id, key)
+                    : undefined
+                }
+                songFor={playlistTrackToSong}
+                activeId={activeTrack?.id}
+                renderSong={(song, mapKey, active) =>
+                  cardFor(
+                    song,
+                    dzOf(song),
+                    mapKey,
+                    () => playSong(song),
+                    active,
+                    "like"
+                  )
+                }
+              />
             </div>
           )}
             </motion.div>

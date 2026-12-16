@@ -90,7 +90,7 @@ export function MobileHeader({
   return (
     <header
       id="mobile-header"
-      className={`glass-bar fixed left-0 right-0 top-0 z-40 flex h-14 flex-shrink-0 items-center gap-2 px-3 md:hidden ${className ?? ""}`}
+      className={`apple-glass-header fixed left-0 right-0 top-0 z-40 flex h-14 flex-shrink-0 items-center gap-2 px-3 md:hidden ${className ?? ""}`}
       style={{ paddingTop: "env(safe-area-inset-top)" }}
     >
       {isSearchPage ? (

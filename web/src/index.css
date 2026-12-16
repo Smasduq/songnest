@@ -228,16 +228,98 @@
   }
 }
 
-/* Frosted bars: translucent material, opaque fallback without backdrop-filter */
+/* iOS-style frosted bars — the "liquid glass" material used by the Photos
+   app's navigation and tab bars. It stays deliberately thin and highly
+   translucent with boosted saturation so cover art and thumbnails bloom
+   through instead of turning into a flat grey wash. Falls back to an
+   opaque fill where backdrop-filter is unavailable. */
 .glass-bar {
   background-color: var(--bg);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .glass-bar {
-    background-color: color-mix(in srgb, var(--bg) 70%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    backdrop-filter: blur(20px) saturate(180%);
+    /* a hair brighter at the top than the bottom, as if light is passing
+       through the glass rather than a single flat tint */
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--bg) 76%, transparent),
+      color-mix(in srgb, var(--bg) 60%, transparent)
+    );
+    -webkit-backdrop-filter: saturate(180%) blur(24px);
+    backdrop-filter: saturate(180%) blur(24px);
   }
+}
+
+/* Apple "Liquid Glass" header (iOS 26 / Photos-style navigation bar).
+   A thin, highly translucent pane that seams into the content: heavy
+   blur + saturation so artwork blooms through, a light-catching sheen
+   and caustic glow near the top, a bright specular rim, a darker
+   hairline at the base for glass thickness, and a soft drop shadow so
+   it floats above the scroll. Falls back to an opaque fill where
+   backdrop-filter is unavailable. */
+.apple-glass-header {
+  position: relative;
+  background-color: var(--bg);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .apple-glass-header {
+    /* barely-there tint plus a sheen that fades out by the lower third */
+    background:
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, #ffffff 20%, transparent) 0%,
+        color-mix(in srgb, #ffffff 5%, transparent) 34%,
+        transparent 68%
+      ),
+      color-mix(in srgb, var(--bg) 62%, transparent);
+    -webkit-backdrop-filter: blur(32px) saturate(220%) brightness(1.04);
+    backdrop-filter: blur(32px) saturate(220%) brightness(1.04);
+    box-shadow:
+      0 14px 38px -22px rgba(0, 0, 0, 0.6),
+      inset 0 0 26px rgba(255, 255, 255, 0.06);
+  }
+}
+
+/* Soft caustic glow pooling under the top edge — the liquid catch-light.
+   Negative z-index keeps it above the glass tint but below the controls. */
+.apple-glass-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    130% 72% at 50% -30%,
+    rgba(255, 255, 255, 0.28),
+    transparent 62%
+  );
+  opacity: 0.7;
+}
+
+/* 1px gradient rim: bright where light hits the top edge, darker at the
+   base. Masked so it only paints the border, never the glass itself. */
+.apple-glass-header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(255, 255, 255, 0.1) 16%,
+    rgba(0, 0, 0, 0.03) 55%,
+    rgba(0, 0, 0, 0.16) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
 }
 
 /* Theme-adaptive logo mark: white-on-black artwork inverts to

@@ -2,15 +2,18 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import {
   ArrowLeft,
+  Clock,
   ListMusic,
   Loader2,
+  Minus,
   Play,
   Plus,
+  Shuffle,
   Trash2,
 } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
-import type { Playlist, PlaylistSummary, PlaylistTrack, Song } from "@/lib/api";
+import { formatTime, type Playlist, type PlaylistSummary, type PlaylistTrack, type Song } from "@/lib/api";
 
 interface Props {
   playlists: PlaylistSummary[];
@@ -21,6 +24,8 @@ interface Props {
   onCreate: (name: string) => Promise<void>;
   onDelete: (id: number) => void;
   onPlayAll: (songs: Song[]) => void;
+  /** Remove a track from the open playlist by its key. */
+  onRemove?: (key: string) => void;
   songFor: (t: PlaylistTrack) => Song;
   activeId?: string;
   renderSong: (song: Song, mapKey: string, active: boolean) => ReactNode;
@@ -37,6 +42,7 @@ export function PlaylistsPage({
   onCreate,
   onDelete,
   onPlayAll,
+  onRemove,
   songFor,
   activeId,
   renderSong,
@@ -62,10 +68,28 @@ export function PlaylistsPage({
     }
   }
 
+  /* ── Playlist Detail View ───────────────────────────────────── */
+
   if (playlist !== null) {
     const songs = playlist.tracks.map(songFor);
+    const totalDuration = songs.reduce((s, t) => s + (t.duration || 0), 0);
+    const totalMins = Math.floor(totalDuration / 60);
+    const totalHrs = Math.floor(totalMins / 60);
+    const remainMins = totalMins % 60;
+    const durationLabel =
+      totalHrs > 0
+        ? `${totalHrs} hr ${remainMins} min`
+        : `${totalMins} min`;
+
+    function shufflePlay() {
+      if (songs.length === 0) return;
+      const shuffled = [...songs].sort(() => Math.random() - 0.5);
+      onPlayAll(shuffled);
+    }
+
     return (
       <section className="space-y-5">
+        {/* Back nav */}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -80,8 +104,9 @@ export function PlaylistsPage({
           </span>
         </div>
 
+        {/* Hero header — cover + metadata */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="flex h-32 w-32 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent sm:h-40 sm:w-40">
+          <div className="flex h-36 w-36 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-primary/30 via-foreground/10 to-transparent shadow-lg sm:h-48 sm:w-48">
             {playlist.cover !== "" ? (
               <img
                 src={playlist.cover}
@@ -89,31 +114,51 @@ export function PlaylistsPage({
                 className="h-full w-full object-cover"
               />
             ) : (
-              <ListMusic className="h-10 w-10 text-muted-foreground" />
+              <ListMusic className="h-12 w-12 text-muted-foreground" />
             )}
           </div>
-          <div className="min-w-0 flex-1 space-y-2">
-            <h2 className="truncate text-2xl font-semibold text-foreground sm:text-3xl">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <h2 className="truncate text-2xl font-bold text-foreground sm:text-3xl">
               {playlist.name}
             </h2>
-            <p className="text-sm text-muted-foreground">
-              {playlist.tracks.length}{" "}
-              {playlist.tracks.length === 1 ? "song" : "songs"}
+            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <span>
+                {playlist.tracks.length}{" "}
+                {playlist.tracks.length === 1 ? "song" : "songs"}
+              </span>
+              {totalDuration > 0 && (
+                <>
+                  <span className="text-foreground/20">·</span>
+                  <span>{durationLabel}</span>
+                </>
+              )}
             </p>
-            <div className="flex items-center gap-2 pt-1">
+
+            {/* Action row */}
+            <div className="flex items-center gap-2 pt-2">
               <button
                 type="button"
                 disabled={songs.length === 0}
                 onClick={() => onPlayAll(songs)}
-                className="flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-40"
+                className="flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-transform active:scale-95 disabled:opacity-40"
               >
                 <Play className="h-4 w-4 fill-current" />
-                Play all
+                Play
               </button>
               <button
                 type="button"
+                disabled={songs.length < 2}
+                onClick={shufflePlay}
+                className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
+                aria-label="Shuffle play"
+              >
+                <Shuffle className="h-5 w-5" />
+              </button>
+              <div className="flex-1" />
+              <button
+                type="button"
                 onClick={() => {
-                  if (window.confirm(`Delete playlist “${playlist.name}”?`)) {
+                  if (window.confirm(`Delete playlist "${playlist.name}"?`)) {
                     onDelete(playlist.id);
                   }
                 }}
@@ -126,6 +171,7 @@ export function PlaylistsPage({
           </div>
         </div>
 
+        {/* Track list */}
         {playlist.tracks.length === 0 ? (
           <EmptyState
             icon={ListMusic}
@@ -134,26 +180,63 @@ export function PlaylistsPage({
             body="Use ⋯ → Add to playlist on any song."
           />
         ) : (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 2xl:grid-cols-[repeat(2,minmax(0,1fr))]">
-            {playlist.tracks.map((t) => {
+          <div className="space-y-1">
+            {/* Column header (desktop) */}
+            <div className="hidden items-center gap-3 border-b border-border/30 px-3 pb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground sm:flex">
+              <span className="w-8 text-center">#</span>
+              <span className="flex-1">Title</span>
+              <Clock className="h-3.5 w-3.5" />
+              {onRemove && <span className="w-8" />}
+            </div>
+
+            {/* Tracks */}
+            {playlist.tracks.map((t, idx) => {
               const song = songFor(t);
+              const isActive = song.id === activeId;
               return (
-                <div key={t.key}>
-                  {renderSong(song, `pl-${playlist.id}-${t.key}`, song.id === activeId)}
+                <div key={t.key} className="group flex items-center gap-2">
+                  {/* Track number (desktop) */}
+                  <span className="hidden w-8 flex-shrink-0 text-center text-xs tabular-nums text-muted-foreground sm:block">
+                    {isActive ? (
+                      <span className="inline-flex gap-0.5">
+                        <span className="inline-block h-3 w-0.5 animate-pulse rounded-full bg-primary" />
+                        <span className="inline-block h-3 w-0.5 animate-pulse rounded-full bg-primary [animation-delay:0.15s]" />
+                        <span className="inline-block h-3 w-0.5 animate-pulse rounded-full bg-primary [animation-delay:0.3s]" />
+                      </span>
+                    ) : (
+                      idx + 1
+                    )}
+                  </span>
+
+                  {/* Song card */}
+                  <div className="min-w-0 flex-1">
+                    {renderSong(song, `pl-${playlist.id}-${t.key}`, isActive)}
+                  </div>
+
+                  {/* Duration + remove button */}
+                  <span className="hidden flex-shrink-0 text-xs tabular-nums text-muted-foreground sm:block">
+                    {song.duration > 0 ? formatTime(song.duration) : ""}
+                  </span>
+                  {onRemove && (
+                    <button
+                      type="button"
+                      onClick={() => onRemove(t.key)}
+                      className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-foreground/5 hover:text-destructive group-hover:opacity-100"
+                      aria-label={`Remove ${t.title} from playlist`}
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               );
             })}
           </div>
         )}
-
-        {playlist.tracks.length > 0 && (
-          <p className="text-center text-xs text-muted-foreground">
-            Tip: open a song&apos;s ⋯ menu to remove it from this playlist.
-          </p>
-        )}
       </section>
     );
   }
+
+  /* ── Playlist List View ─────────────────────────────────────── */
 
   return (
     <section className="space-y-5">
@@ -161,13 +244,15 @@ export function PlaylistsPage({
         <div>
           <h2 className="text-xl font-semibold text-foreground">Playlists</h2>
           <p className="text-sm text-muted-foreground">
-            Build your own collections from search results and your library.
+            {playlists.length > 0
+              ? `${playlists.length} ${playlists.length === 1 ? "playlist" : "playlists"}`
+              : "Build your own collections from search results and your library."}
           </p>
         </div>
         <button
           type="button"
           onClick={() => setCreating((v) => !v)}
-          className="flex flex-shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+          className="flex flex-shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition-transform active:scale-95"
         >
           <Plus className="h-4 w-4" />
           New
@@ -208,9 +293,14 @@ export function PlaylistsPage({
       )}
 
       {loading && playlists.length === 0 ? (
-        <div className="space-y-2" aria-hidden>
-          <div className="h-20 animate-pulse rounded-2xl bg-muted" />
-          <div className="h-20 animate-pulse rounded-2xl bg-muted" />
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3" aria-hidden>
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="flex flex-col rounded-2xl bg-foreground/[0.04] p-3">
+              <div className="mb-3 aspect-square w-full animate-pulse rounded-xl bg-muted" />
+              <div className="mb-1.5 h-4 w-3/4 animate-pulse rounded bg-muted" />
+              <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
+            </div>
+          ))}
         </div>
       ) : playlists.length === 0 ? (
         <EmptyState
@@ -226,9 +316,9 @@ export function PlaylistsPage({
               key={p.id}
               type="button"
               onClick={() => onOpen(p.id)}
-              className="group relative flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
+              className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
             >
-              <span className="mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent">
+              <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-primary/20 via-foreground/10 to-transparent">
                 {p.cover !== "" ? (
                   <img
                     src={p.cover}
@@ -239,6 +329,10 @@ export function PlaylistsPage({
                 ) : (
                   <ListMusic className="h-8 w-8 text-muted-foreground" />
                 )}
+                {/* Hover play overlay — matches albums page */}
+                <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
+                  <Play className="h-7 w-7 fill-foreground text-foreground" />
+                </span>
               </span>
               <span className="truncate text-sm font-semibold text-foreground">
                 {p.name}

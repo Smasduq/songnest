@@ -6,10 +6,14 @@ import type { Song } from "@/lib/api";
 
 export interface AlbumGroup {
   key: string;
+  /** Deezer album id when known (0/null for legacy rows). */
+  id: number | null;
   name: string;
   artist: string;
   cover: string;
   songs: Song[];
+  /** Track total on Deezer; 0 when unknown. */
+  totalTracks: number;
 }
 
 interface Props {
@@ -99,7 +103,7 @@ export function AlbumsPage({
       <div>
         <h2 className="text-xl font-semibold text-foreground">Albums</h2>
         <p className="text-sm text-muted-foreground">
-          Albums from the songs you&apos;ve downloaded.
+          Albums you&apos;ve downloaded in full.
         </p>
       </div>
 
@@ -108,7 +112,7 @@ export function AlbumsPage({
           icon={Disc3}
           variant="inline"
           title="No albums yet"
-          body="Download songs and their albums show up here automatically."
+          body="Download a full album and it lands here."
         />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">

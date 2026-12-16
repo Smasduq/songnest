@@ -38,6 +38,10 @@ export interface Song {
   streamUrl: string;
   /** Deezer id when known (search hits, library rows); null otherwise. */
   deezerId?: number | null;
+  /** Deezer album id + total track count (library rows); albums only count
+   *  as downloaded once every track is present. */
+  albumId?: number | null;
+  albumTracks?: number;
 }
 
 interface LibraryRow {
@@ -50,6 +54,8 @@ interface LibraryRow {
   stream: string;
   cover_url: string;
   deezer_id: number;
+  album_id: number;
+  album_tracks: number;
 }
 
 export interface SearchHit {
@@ -96,6 +102,8 @@ export async function fetchLibrary(): Promise<Song[]> {
       `${apiBase()}${t.stream}`
     ),
     deezerId: t.deezer_id || null,
+    albumId: t.album_id || null,
+    albumTracks: t.album_tracks || 0,
   }));
 }
 
@@ -197,6 +205,31 @@ export async function fetchDeezerPlaylistTracks(
   return (await r.json()) as SearchHit[];
 }
 
+export interface TrendingAlbum {
+  id: number;
+  title: string;
+  artist: string;
+  cover: string;
+}
+
+/** Deezer chart albums for the home page's "New albums" suggestions. */
+export async function fetchTrendingAlbums(): Promise<TrendingAlbum[]> {
+  const r = await fetch(`${apiBase()}/api/trending-albums`);
+  if (!r.ok) throw new Error(`trending albums: ${r.status}`);
+  return (await r.json()) as TrendingAlbum[];
+}
+
+/** Queue every track of a Deezer album that isn't already downloaded. */
+export async function enqueueAlbum(
+  id: number
+): Promise<{ enqueued: number; total: number }> {
+  const r = await fetch(`${apiBase()}/api/enqueue-album/${id}`, {
+    method: "POST",
+  });
+  if (!r.ok) throw new Error(`enqueue album: ${r.status}`);
+  return (await r.json()) as { enqueued: number; total: number };
+}
+
 export async function fetchLikes(): Promise<Set<string>> {
   const r = await fetch(`${apiBase()}/api/likes`);
   if (!r.ok) throw new Error(`likes: ${r.status}`);
@@ -218,16 +251,22 @@ export async function fetchLikedRows(): Promise<LikedRow[]> {
   return (await r.json()) as LikedRow[];
 }
 
-/** One-time self-heal: refresh stale single-artist rows to full credits. */
+/** One-time self-heal: refresh stale single-artist rows to full credits and
+ *  backfill album identity for rows downloaded before album tracking. */
 export async function refreshArtists(): Promise<{
   tracks_updated: number;
   likes_updated: number;
+  albums_updated: number;
 }> {
   const r = await fetch(`${apiBase()}/api/library/refresh-artists`, {
     method: "POST",
   });
   if (!r.ok) throw new Error(`refresh-artists: ${r.status}`);
-  return (await r.json()) as { tracks_updated: number; likes_updated: number };
+  return (await r.json()) as {
+    tracks_updated: number;
+    likes_updated: number;
+    albums_updated: number;
+  };
 }
 
 export async function setLiked(
