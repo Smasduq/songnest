@@ -8,6 +8,7 @@ import '../core/api/accounts_api_client.dart';
 import '../core/api/music_api_client.dart';
 import '../core/artwork/artwork_color_extractor.dart';
 import '../core/models/music_models.dart';
+import '../core/native/native_backend_channel.dart';
 import '../core/storage/prefs_store.dart';
 import '../core/storage/secure_token_store.dart';
 
@@ -31,6 +32,14 @@ final accountsApiProvider = Provider<AccountsApiClient>((ref) {
 
 final artworkColorExtractorProvider = Provider<ArtworkColorExtractor>(
   (ref) => ArtworkColorExtractor(),
+);
+
+final nativeBackendChannelProvider = Provider<NativeBackendChannel>(
+  (ref) => NativeBackendChannel(),
+);
+
+final nativeBackendStatusProvider = FutureProvider<NativeBackendStatus>(
+  (ref) => ref.watch(nativeBackendChannelProvider).fetchStatus(),
 );
 
 class ThemeModeController extends Notifier<ThemeMode> {

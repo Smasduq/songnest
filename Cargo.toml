@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/core", "crates/cli", "crates/extract", "crates/server", "crates/accounts"]
-exclude = ["web/src-tauri"]
+exclude = ["web/src-tauri", "crates/android-ffi"]
 
 [workspace.package]
 license = "MIT OR Apache-2.0"

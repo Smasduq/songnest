@@ -4,6 +4,17 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Enable embedded CPython + yt-dlp (Chaquopy) for standalone on-device builds
+// when SONGNEST_BUILD_PYTHON is configured or `-PsongnestEmbeddedPython=true`
+// is passed (mirrors CI in `.github/workflows/publish-alpha.yml`).
+val enableEmbeddedPython =
+    (project.findProperty("songnestEmbeddedPython")?.toString()?.toBoolean() == true) ||
+        !System.getenv("SONGNEST_BUILD_PYTHON").isNullOrBlank()
+
+if (enableEmbeddedPython) {
+    apply(plugin = "com.chaquo.python")
+}
+
 android {
     namespace = "com.songnest.app"
     compileSdk = 36
@@ -24,8 +35,6 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -34,6 +43,21 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+if (enableEmbeddedPython) {
+    extensions.configure<com.chaquo.python.PythonExtension>("chaquopy") {
+        defaultConfig {
+            version = "3.11"
+            val songnestBuildPython = System.getenv("SONGNEST_BUILD_PYTHON")
+            if (!songnestBuildPython.isNullOrBlank()) {
+                buildPython(songnestBuildPython)
+            }
+            pip {
+                install("yt-dlp==2026.08.19")
+            }
+        }
     }
 }
 
