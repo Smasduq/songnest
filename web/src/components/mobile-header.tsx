@@ -81,9 +81,7 @@ export function MobileHeader({
               ? "Diagnostics"
               : page === "profile"
                 ? "Profile"
-                : page === "update"
-                  ? "App updates"
-                  : "Home";
+                : "Home";
 
   const isSearchPage = page === "search";
 

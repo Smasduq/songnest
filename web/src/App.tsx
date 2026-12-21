@@ -11,11 +11,12 @@ import { Diagnostics } from "@/components/diagnostics";
 import ProfilePage from "@/pages/profile";
 import LyricsPage from "@/pages/lyrics";
 import AuthPage from "@/pages/auth";
-import UpdatePage from "@/pages/update";
+import { UpdateBanner } from "@/components/update-banner";
 import {
   AccountsError,
   dropPushed,
   enqueueChange,
+  finishServerCallback,
   getCursor,
   isLocalOnly,
   loadOutbox,
@@ -577,7 +578,6 @@ export default function App() {
     function applyHash() {
       const hash = window.location.hash;
       if (hash === "#diagnostics") go("diagnostics");
-      else if (hash === "#update") go("update");
       else if (
         hash === "#profile" ||
         hash === "#account" ||
@@ -1056,6 +1056,19 @@ export default function App() {
     });
   }
 
+  // Server-side OAuth callback: tokens arrive in `#songnest_auth=…`
+  // after the accounts server exchanges the code and redirects back.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash.startsWith("#songnest_auth=")) return;
+    const raw = decodeURIComponent(hash.slice("#songnest_auth=".length));
+    try {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    } catch { /* best effort */ }
+    void finishServerCallback(raw).then(handleAuthed).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function handleSignOut(): Promise<void> {
     likesSyncRef.current?.cancel();
     await logout();
@@ -1450,7 +1463,6 @@ return (
         onOpenDiagnostics={() => go("diagnostics")}
         accountEmail={account?.email ?? null}
         onOpenAccount={handleOpenAccount}
-        onOpenUpdates={() => go("update")}
         className="hidden md:flex"
         page={page}
       />
@@ -2104,7 +2116,6 @@ return (
             </div>
           )}
 
-          {page === "update" && <UpdatePage />}
           {page === "playlists" && (
             <div className="md:mx-4">
               <PlaylistsPage
@@ -2246,7 +2257,6 @@ return (
             onPickTheme={setTheme}
             onOpenAccount={handleOpenAccount}
             onOpenDiagnostics={() => go("diagnostics")}
-            onOpenUpdates={() => go("update")}
           />
         )}
       </AnimatePresence>
@@ -2303,6 +2313,7 @@ return (
           </motion.div>
         )}
       </AnimatePresence>
+      <UpdateBanner />
       {playlistPickerSong !== null && (
         <PlaylistPicker
           song={playlistPickerSong}

@@ -1,7 +1,6 @@
 import {
   CircleUserRound,
   Disc3,
-  Download,
   Heart,
   Home,
   Library,
@@ -19,8 +18,7 @@ export type Page =
   | "search"
   | "lyrics"
   | "diagnostics"
-  | "profile"
-  | "update";
+  | "profile";
 
 interface Props {
   page: Page;
@@ -100,14 +98,6 @@ export function Sidebar({
       >
         <Wrench className="h-4 w-4" />
         Diagnostics
-      </button>
-      <button
-        type="button"
-        onClick={() => onNavigate("update")}
-        className={linkCls(page === "update")}
-      >
-        <Download className="h-4 w-4" />
-        App updates
       </button>
       <button
         type="button"

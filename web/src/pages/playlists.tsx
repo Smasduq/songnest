@@ -147,7 +147,7 @@ export function PlaylistsPage({
               </button>
               <button
                 type="button"
-                disabled={songs.length < 2}
+                disabled={songs.length === 0}
                 onClick={shufflePlay}
                 className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
                 aria-label="Shuffle play"

@@ -51,7 +51,6 @@ export function Header({
   onOpenDiagnostics,
   accountEmail,
   onOpenAccount,
-  onOpenUpdates,
   className,
   page,
 }: {
@@ -66,7 +65,6 @@ export function Header({
   onOpenDiagnostics: () => void;
   accountEmail: string | null;
   onOpenAccount: () => void;
-  onOpenUpdates: () => void;
   className?: string;
   page?: Page;
 }) {
@@ -330,10 +328,6 @@ export function Header({
                   onOpenDiagnostics={() => {
                     setOpen(false);
                     onOpenDiagnostics();
-                  }}
-                  onOpenUpdates={() => {
-                    setOpen(false);
-                    onOpenUpdates();
                   }}
                 />
               </motion.div>
