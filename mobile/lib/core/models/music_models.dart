@@ -1,0 +1,399 @@
+/// Core domain models mirroring `web/src/lib/api.ts` and `crates/server`.
+class Song {
+  const Song({
+    required this.id,
+    required this.title,
+    required this.artist,
+    required this.album,
+    required this.duration,
+    required this.coverUrl,
+    required this.streamUrl,
+    this.deezerId,
+  });
+
+  final String id;
+  final String title;
+  final String artist;
+  final String album;
+
+  /// Duration in seconds.
+  final int duration;
+  final String coverUrl;
+  final String streamUrl;
+
+  /// Deezer ID when known (search hits, library rows); null otherwise.
+  final int? deezerId;
+
+  Song copyWith({
+    String? id,
+    String? title,
+    String? artist,
+    String? album,
+    int? duration,
+    String? coverUrl,
+    String? streamUrl,
+    int? deezerId,
+    bool clearDeezerId = false,
+  }) {
+    return Song(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      artist: artist ?? this.artist,
+      album: album ?? this.album,
+      duration: duration ?? this.duration,
+      coverUrl: coverUrl ?? this.coverUrl,
+      streamUrl: streamUrl ?? this.streamUrl,
+      deezerId: clearDeezerId ? null : (deezerId ?? this.deezerId),
+    );
+  }
+
+  Map<String, dynamic> toJson({bool includeStreamUrl = false}) => {
+        'id': id,
+        'title': title,
+        'artist': artist,
+        'album': album,
+        'duration': duration,
+        'coverUrl': coverUrl,
+        if (includeStreamUrl) 'streamUrl': streamUrl,
+        if (deezerId != null) 'deezerId': deezerId,
+      };
+
+  factory Song.fromJson(Map<String, dynamic> json) {
+    final rawDz = json['deezerId'];
+    int? dz;
+    if (rawDz is int && rawDz != 0) {
+      dz = rawDz;
+    } else if (rawDz is num && rawDz.toInt() != 0) {
+      dz = rawDz.toInt();
+    }
+    return Song(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      artist: json['artist'] as String? ?? '',
+      album: json['album'] as String? ?? '',
+      duration: (json['duration'] as num?)?.round() ?? 0,
+      coverUrl: json['coverUrl'] as String? ?? '',
+      streamUrl: json['streamUrl'] as String? ?? '',
+      deezerId: dz,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Song &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          artist == other.artist &&
+          album == other.album &&
+          duration == other.duration &&
+          coverUrl == other.coverUrl &&
+          streamUrl == other.streamUrl &&
+          deezerId == other.deezerId;
+
+  @override
+  int get hashCode => Object.hash(
+        id,
+        title,
+        artist,
+        album,
+        duration,
+        coverUrl,
+        streamUrl,
+        deezerId,
+      );
+}
+
+class SearchHit {
+  const SearchHit({
+    required this.dz,
+    required this.title,
+    required this.artist,
+    required this.album,
+    required this.duration,
+    required this.cover,
+  });
+
+  final int dz;
+  final String title;
+  final String artist;
+  final String album;
+  final int duration;
+  final String cover;
+
+  factory SearchHit.fromJson(Map<String, dynamic> json) {
+    return SearchHit(
+      dz: (json['dz'] as num).toInt(),
+      title: json['title'] as String? ?? '',
+      artist: json['artist'] as String? ?? '',
+      album: json['album'] as String? ?? '',
+      duration: (json['duration'] as num?)?.round() ?? 0,
+      cover: json['cover'] as String? ?? '',
+    );
+  }
+
+  Song toSong() => Song(
+        id: 'dz-$dz',
+        title: title,
+        artist: artist,
+        album: album,
+        duration: duration,
+        coverUrl: cover,
+        streamUrl: '',
+        deezerId: dz,
+      );
+}
+
+class LikedRow {
+  const LikedRow({
+    required this.key,
+    required this.title,
+    required this.artist,
+    required this.album,
+    required this.cover,
+  });
+
+  final String key;
+  final String title;
+  final String artist;
+  final String album;
+  final String cover;
+
+  factory LikedRow.fromJson(Map<String, dynamic> json) {
+    return LikedRow(
+      key: json['key'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      artist: json['artist'] as String? ?? '',
+      album: json['album'] as String? ?? '',
+      cover: json['cover'] as String? ?? '',
+    );
+  }
+
+  Song toSong({List<Song> library = const []}) {
+    if (key.startsWith('dz:')) {
+      final raw = key.substring(3);
+      final parsed = int.tryParse(raw);
+      return Song(
+        id: 'dz-$raw',
+        title: title,
+        artist: artist,
+        album: album,
+        duration: 0,
+        coverUrl: cover,
+        streamUrl: '',
+        deezerId: parsed,
+      );
+    }
+    if (key.startsWith('db:')) {
+      final dbId = 'db-${key.substring(3)}';
+      for (final track in library) {
+        if (track.id == dbId) return track;
+      }
+    }
+    return Song(
+      id: key,
+      title: title,
+      artist: artist,
+      album: album,
+      duration: 0,
+      coverUrl: cover,
+      streamUrl: '',
+      deezerId: null,
+    );
+  }
+}
+
+class DownloadJob {
+  const DownloadJob({
+    required this.id,
+    required this.deezerId,
+    required this.videoId,
+    required this.status,
+    required this.progress,
+    required this.error,
+  });
+
+  final int id;
+  final int deezerId;
+  final String videoId;
+  final String status;
+  final int progress;
+  final String error;
+
+  factory DownloadJob.fromJson(Map<String, dynamic> json) {
+    return DownloadJob(
+      id: (json['id'] as num).toInt(),
+      deezerId: (json['deezer_id'] as num).toInt(),
+      videoId: json['video_id'] as String? ?? '',
+      status: json['status'] as String? ?? '',
+      progress: (json['progress'] as num?)?.round() ?? 0,
+      error: json['error'] as String? ?? '',
+    );
+  }
+}
+
+class HealthStatus {
+  const HealthStatus({
+    this.backend,
+    this.authed,
+    required this.ytDlp,
+    required this.queueDepth,
+    required this.cooldownSecs,
+  });
+
+  final String? backend;
+  final bool? authed;
+  final String ytDlp;
+  final int queueDepth;
+  final int cooldownSecs;
+
+  factory HealthStatus.fromJson(Map<String, dynamic> json) {
+    return HealthStatus(
+      backend: json['backend'] as String?,
+      authed: json['authed'] as bool?,
+      ytDlp: json['yt_dlp'] as String? ?? '',
+      queueDepth: (json['queue_depth'] as num?)?.toInt() ?? 0,
+      cooldownSecs: (json['cooldown_secs'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class JsRuntimeInfo {
+  const JsRuntimeInfo({
+    required this.name,
+    required this.version,
+    required this.supported,
+    required this.path,
+  });
+
+  final String name;
+  final String version;
+  final bool supported;
+  final String path;
+
+  factory JsRuntimeInfo.fromJson(Map<String, dynamic> json) {
+    return JsRuntimeInfo(
+      name: json['name'] as String? ?? '',
+      version: json['version'] as String? ?? '',
+      supported: json['supported'] as bool? ?? false,
+      path: json['path'] as String? ?? '',
+    );
+  }
+}
+
+class DownloaderStatus {
+  const DownloaderStatus({
+    this.backend,
+    required this.binarySource,
+    required this.path,
+    required this.version,
+    this.latestKnownVersion,
+    required this.updateAvailable,
+    required this.lastCheckAt,
+    this.lastUpdateAt,
+    required this.health,
+    required this.lastError,
+    this.updateOutcome,
+    this.ffmpeg,
+    required this.jsRuntimes,
+    this.jsRuntimeInUse,
+    required this.jsRuntimeSetting,
+    this.ejsAvailable,
+    required this.ejsNote,
+  });
+
+  final String? backend;
+  final String binarySource;
+  final String path;
+  final String version;
+  final String? latestKnownVersion;
+  final bool updateAvailable;
+  final int lastCheckAt;
+  final int? lastUpdateAt;
+  final String health;
+  final String lastError;
+  final String? updateOutcome;
+  final String? ffmpeg;
+  final List<JsRuntimeInfo> jsRuntimes;
+  final String? jsRuntimeInUse;
+  final String jsRuntimeSetting;
+  final bool? ejsAvailable;
+  final String ejsNote;
+
+  factory DownloaderStatus.fromJson(Map<String, dynamic> json) {
+    final runtimesRaw = json['js_runtimes'];
+    final runtimes = runtimesRaw is List
+        ? runtimesRaw
+            .whereType<Map<String, dynamic>>()
+            .map(JsRuntimeInfo.fromJson)
+            .toList()
+        : const <JsRuntimeInfo>[];
+    return DownloaderStatus(
+      backend: json['backend'] as String?,
+      binarySource: json['binary_source'] as String? ?? '',
+      path: json['path'] as String? ?? '',
+      version: json['version'] as String? ?? '',
+      latestKnownVersion: json['latest_known_version'] as String?,
+      updateAvailable: json['update_available'] as bool? ?? false,
+      lastCheckAt: (json['last_check_at'] as num?)?.toInt() ?? 0,
+      lastUpdateAt: (json['last_update_at'] as num?)?.toInt(),
+      health: json['health'] as String? ?? 'unknown',
+      lastError: json['last_error'] as String? ?? '',
+      updateOutcome: json['update_outcome'] as String?,
+      ffmpeg: json['ffmpeg'] as String?,
+      jsRuntimes: runtimes,
+      jsRuntimeInUse: json['js_runtime_in_use'] as String?,
+      jsRuntimeSetting: json['js_runtime_setting'] as String? ?? 'auto',
+      ejsAvailable: json['ejs_available'] as bool?,
+      ejsNote: json['ejs_note'] as String? ?? '',
+    );
+  }
+}
+
+class LyricLine {
+  const LyricLine({required this.ms, required this.text});
+
+  final int ms;
+  final String text;
+
+  factory LyricLine.fromJson(Map<String, dynamic> json) {
+    return LyricLine(
+      ms: (json['ms'] as num).toInt(),
+      text: json['text'] as String? ?? '',
+    );
+  }
+}
+
+class LyricsResponse {
+  const LyricsResponse({
+    this.synced,
+    this.plain,
+    required this.instrumental,
+    required this.offsetMs,
+    this.fromCache = false,
+  });
+
+  final List<LyricLine>? synced;
+  final String? plain;
+  final bool instrumental;
+  final int offsetMs;
+  final bool fromCache;
+
+  factory LyricsResponse.fromJson(Map<String, dynamic> json) {
+    final syncedRaw = json['synced'];
+    final synced = syncedRaw is List
+        ? syncedRaw
+            .whereType<Map<String, dynamic>>()
+            .map(LyricLine.fromJson)
+            .toList()
+        : null;
+    return LyricsResponse(
+      synced: synced,
+      plain: json['plain'] as String?,
+      instrumental: json['instrumental'] as bool? ?? false,
+      offsetMs: (json['offset_ms'] as num?)?.toInt() ?? 0,
+      fromCache: json['from_cache'] as bool? ?? false,
+    );
+  }
+}

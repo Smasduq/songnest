@@ -1,0 +1,146 @@
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/theme/songnest_theme.dart';
+
+enum EmptyStateVariant { hero, inline }
+
+/// Matches `web/src/components/empty-state.tsx`.
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.variant = EmptyStateVariant.hero,
+    this.action,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final EmptyStateVariant variant;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final hero = variant == EmptyStateVariant.hero;
+    final badgeSize = hero ? 64.0 : 44.0;
+    final iconSize = hero ? 28.0 : 20.0;
+
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: 24,
+          vertical: hero ? 48 : 32,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: badgeSize,
+              height: badgeSize,
+              decoration: BoxDecoration(
+                color: const Color(0xFF010002),
+                borderRadius: BorderRadius.circular(hero ? 20 : 14),
+                border: Border.all(
+                  color: const Color(0xFF838486).withValues(alpha: 0.4),
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Icon(icon, size: iconSize, color: const Color(0xFFFEFEFE)),
+            ),
+            SizedBox(height: hero ? 18 : 12),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: hero ? 21 : 15,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.3,
+                color: c.foreground,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 300),
+              child: Text(
+                body,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: hero ? 14 : 13,
+                  height: 1.45,
+                  color: c.mutedForeground,
+                ),
+              ),
+            ),
+            if (action != null) ...[
+              const SizedBox(height: 18),
+              action!,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Offline / unreachable server state mirroring `OfflineState` in `empty-state.tsx`.
+class OfflineState extends StatelessWidget {
+  const OfflineState({
+    super.key,
+    this.title,
+    this.body,
+    this.detail,
+    required this.onRetry,
+  });
+
+  final String? title;
+  final String? body;
+  final String? detail;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return EmptyState(
+      icon: LucideIcons.wifiOff,
+      title: title ?? 'Bro, you are offline',
+      body: body ?? 'Check your connection and try again.',
+      action: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (detail != null && detail!.trim().isNotEmpty) ...[
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: Text(
+                detail!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: c.mutedForeground.withValues(alpha: 0.8),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          FilledButton.icon(
+            onPressed: onRetry,
+            style: FilledButton.styleFrom(
+              backgroundColor: c.primary,
+              foregroundColor: c.primaryForeground,
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+            ),
+            icon: const Icon(LucideIcons.refreshCw, size: 16),
+            label: const Text(
+              'Retry',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
