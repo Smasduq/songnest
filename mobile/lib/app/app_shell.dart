@@ -3,19 +3,25 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../core/models/music_models.dart';
 import '../core/theme/songnest_theme.dart';
+import '../features/home/home_screen.dart';
+import '../features/library/library_screen.dart';
+import '../features/liked/liked_screen.dart';
+import '../features/search/search_controller.dart';
+import '../features/search/search_screen.dart';
 import '../features/settings/settings_sheet.dart';
 import '../shared/widgets/empty_state.dart';
 import '../shared/widgets/glass_container.dart';
-import '../shared/widgets/skeleton_card.dart';
 import 'navigation_controller.dart';
 import 'providers.dart';
+import 'toast_controller.dart';
 import 'toast_host.dart';
 
 /// Main mobile shell matching `web/src/App.tsx`:
-/// - Frosted `MobileHeader`
+/// - Frosted `MobileHeader` (with live Search pill on Search tab)
 /// - Edge-swipe-back (left 20px)
-/// - Animated page view
+/// - Animated page transitions
 /// - Frosted ambient `#bottom-stack` with 4-tab `MobileNav`
 /// - Slide-in `SettingsSheet` & `ToastHost`
 /// - `PopScope` Android hardware back priority chain
@@ -27,9 +33,30 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+
   double? _edgeDragStartX;
   double _edgeDragLastX = 0;
   DateTime? _edgeDragStartTime;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchFocus.addListener(() {
+      if (!mounted) return;
+      ref
+          .read(searchControllerProvider.notifier)
+          .setFocused(_searchFocus.hasFocus);
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
 
   void _onEdgeDragStart(DragStartDetails details) {
     if (details.globalPosition.dx <= 20 &&
@@ -74,18 +101,41 @@ class _AppShellState extends ConsumerState<AppShell> {
         AppPage.update => 'App updates',
       };
 
+  void _onPlayHitPlaceholder(SearchHit hit) {
+    ref.read(toastProvider.notifier).show('Playing ${hit.title}…');
+  }
+
+  void _onPlaySongPlaceholder(Song song) {
+    ref.read(toastProvider.notifier).show('Playing ${song.title}…');
+  }
+
+  void _onAddToQueuePlaceholder(Song song) {
+    ref.read(toastProvider.notifier).show('Added to queue');
+  }
+
   @override
   Widget build(BuildContext context) {
     final nav = ref.watch(navigationProvider);
     final navCtrl = ref.read(navigationProvider.notifier);
+    final searchState = ref.watch(searchControllerProvider);
     final health = ref.watch(serverHealthProvider);
     final c = context.colors;
     final topPad = MediaQuery.paddingOf(context).top;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final reduceMotion = context.reduceMotion;
 
+    // Sync search text field when autocomplete pick updates query.
+    if (_searchCtrl.text != searchState.query) {
+      _searchCtrl.value = TextEditingValue(
+        text: searchState.query,
+        selection: TextSelection.collapsed(offset: searchState.query.length),
+      );
+    }
+
     const headerHeight = 56.0;
     const navBarHeight = 64.0;
+    final topInset = topPad + headerHeight + 12;
+    final bottomInset = bottomPad + navBarHeight + 24;
 
     return PopScope(
       canPop: false,
@@ -112,7 +162,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ? Duration.zero
                       : const Duration(milliseconds: 180),
                   transitionBuilder: (child, anim) {
-                    if (reduceMotion) return FadeTransition(opacity: anim, child: child);
+                    if (reduceMotion) {
+                      return FadeTransition(opacity: anim, child: child);
+                    }
                     return FadeTransition(
                       opacity: anim,
                       child: SlideTransition(
@@ -129,13 +181,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                   },
                   child: KeyedSubtree(
                     key: ValueKey(nav.currentPage),
-                    child: _PageBody(
+                    child: _buildPage(
                       page: nav.currentPage,
                       health: health,
-                      topInset: topPad + headerHeight + 12,
-                      bottomInset: bottomPad + navBarHeight + 24,
-                      onRetry: () =>
-                          ref.read(serverHealthProvider.notifier).boot(),
+                      topInset: topInset,
+                      bottomInset: bottomInset,
                     ),
                   ),
                 ),
@@ -160,58 +210,62 @@ class _AppShellState extends ConsumerState<AppShell> {
                 ),
                 child: SizedBox(
                   height: headerHeight,
-                  child: Row(
-                    children: [
-                      if (nav.currentPage != AppPage.home &&
-                          nav.currentPage != AppPage.search)
-                        IconButton(
-                          onPressed: () => navCtrl.go(AppPage.home),
-                          tooltip: 'Back',
-                          icon: Icon(
-                            LucideIcons.chevronLeft,
-                            color: c.mutedForeground,
-                          ),
-                        )
-                      else
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 4),
-                          child: SongnestLogoMark(size: 32),
+                  child: nav.currentPage == AppPage.search
+                      ? _buildSearchBar(context)
+                      : Row(
+                          children: [
+                            if (nav.currentPage != AppPage.home)
+                              IconButton(
+                                onPressed: () => navCtrl.go(AppPage.home),
+                                tooltip: 'Back',
+                                icon: Icon(
+                                  LucideIcons.chevronLeft,
+                                  color: c.mutedForeground,
+                                ),
+                              )
+                            else
+                              const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 4),
+                                child: SongnestLogoMark(size: 32),
+                              ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _titleFor(nav.currentPage),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.2,
+                                  color: c.foreground,
+                                ),
+                              ),
+                            ),
+                            if (nav.currentPage == AppPage.home)
+                              IconButton(
+                                onPressed: () {
+                                  navCtrl.go(AppPage.search);
+                                  Future.microtask(_searchFocus.requestFocus);
+                                },
+                                tooltip: 'Search',
+                                icon: Icon(
+                                  LucideIcons.search,
+                                  size: 20,
+                                  color: c.mutedForeground,
+                                ),
+                              ),
+                            IconButton(
+                              onPressed: navCtrl.openSettings,
+                              tooltip: 'Settings',
+                              icon: Icon(
+                                LucideIcons.settings,
+                                size: 20,
+                                color: c.mutedForeground,
+                              ),
+                            ),
+                          ],
                         ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _titleFor(nav.currentPage),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.2,
-                            color: c.foreground,
-                          ),
-                        ),
-                      ),
-                      if (nav.currentPage == AppPage.home)
-                        IconButton(
-                          onPressed: () => navCtrl.go(AppPage.search),
-                          tooltip: 'Search',
-                          icon: Icon(
-                            LucideIcons.search,
-                            size: 20,
-                            color: c.mutedForeground,
-                          ),
-                        ),
-                      IconButton(
-                        onPressed: navCtrl.openSettings,
-                        tooltip: 'Settings',
-                        icon: Icon(
-                          LucideIcons.settings,
-                          size: 20,
-                          color: c.mutedForeground,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ),
@@ -233,7 +287,12 @@ class _AppShellState extends ConsumerState<AppShell> {
                 padding: EdgeInsets.only(bottom: bottomPad),
                 child: _MobileNav(
                   current: nav.currentPage,
-                  onNavigate: navCtrl.go,
+                  onNavigate: (page) {
+                    if (page != AppPage.search) {
+                      _searchFocus.unfocus();
+                    }
+                    navCtrl.go(page);
+                  },
                 ),
               ),
             ),
@@ -255,6 +314,158 @@ class _AppShellState extends ConsumerState<AppShell> {
         ),
       ),
     );
+  }
+
+  Widget _buildSearchBar(BuildContext context) {
+    final c = context.colors;
+    final searchCtrl = ref.read(searchControllerProvider.notifier);
+    final query = ref.watch(searchControllerProvider.select((s) => s.query));
+
+    return Center(
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.only(left: 14, right: 4),
+        decoration: BoxDecoration(
+          color: c.card.withValues(alpha: 0.85),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: c.border.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _searchCtrl,
+                focusNode: _searchFocus,
+                textInputAction: TextInputAction.search,
+                style: TextStyle(fontSize: 15, color: c.foreground),
+                decoration: InputDecoration(
+                  hintText: 'Search artist or song',
+                  hintStyle: TextStyle(color: c.mutedForeground),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+                onChanged: searchCtrl.setQuery,
+                onSubmitted: (_) {
+                  _searchFocus.unfocus();
+                  searchCtrl.runSearch();
+                },
+              ),
+            ),
+            if (query.isNotEmpty)
+              IconButton(
+                onPressed: () {
+                  _searchCtrl.clear();
+                  searchCtrl.clear();
+                },
+                tooltip: 'Clear search',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(LucideIcons.x, size: 16, color: c.mutedForeground),
+              ),
+            SizedBox(
+              width: 34,
+              height: 34,
+              child: FilledButton(
+                onPressed: () {
+                  _searchFocus.unfocus();
+                  searchCtrl.runSearch();
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: c.primary,
+                  foregroundColor: c.primaryForeground,
+                  padding: EdgeInsets.zero,
+                  shape: const CircleBorder(),
+                ),
+                child: const Icon(LucideIcons.search, size: 16),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPage({
+    required AppPage page,
+    required ServerBootState health,
+    required double topInset,
+    required double bottomInset,
+  }) {
+    switch (page) {
+      case AppPage.home:
+        return HomeScreen(
+          topInset: topInset,
+          bottomInset: bottomInset,
+          onPlayHit: _onPlayHitPlaceholder,
+          onAddToQueue: _onAddToQueuePlaceholder,
+        );
+      case AppPage.search:
+        return SearchScreen(
+          topInset: topInset,
+          bottomInset: bottomInset,
+          onPlayHit: _onPlayHitPlaceholder,
+          onAddToQueue: _onAddToQueuePlaceholder,
+        );
+      case AppPage.library:
+        return LibraryScreen(
+          topInset: topInset,
+          bottomInset: bottomInset,
+          onPlaySong: _onPlaySongPlaceholder,
+          onAddToQueue: _onAddToQueuePlaceholder,
+        );
+      case AppPage.liked:
+        return LikedScreen(
+          topInset: topInset,
+          bottomInset: bottomInset,
+          onPlaySong: _onPlaySongPlaceholder,
+          onAddToQueue: _onAddToQueuePlaceholder,
+        );
+      case AppPage.lyrics:
+        return Padding(
+          padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
+          child: const EmptyState(
+            icon: LucideIcons.micVocal,
+            variant: EmptyStateVariant.inline,
+            title: 'No song playing',
+            body: 'Pick a song and its lyrics land here.',
+          ),
+        );
+      case AppPage.diagnostics:
+        return Padding(
+          padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
+          child: EmptyState(
+            icon: LucideIcons.wrench,
+            variant: EmptyStateVariant.inline,
+            title: 'Downloader diagnostics',
+            body: health.isOnline
+                ? 'Backend is connected (${health.health?.backend ?? "ready"}).'
+                : 'Backend is currently offline.',
+          ),
+        );
+      case AppPage.profile:
+        return Padding(
+          padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
+          child: const EmptyState(
+            icon: LucideIcons.userRound,
+            variant: EmptyStateVariant.inline,
+            title: 'Make it yours',
+            body: 'Sign in to personalize your profile and sync liked songs.',
+          ),
+        );
+      case AppPage.update:
+        return Padding(
+          padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
+          child: const EmptyState(
+            icon: LucideIcons.rocket,
+            variant: EmptyStateVariant.inline,
+            title: 'App updates',
+            body: 'This build: 0.4.3',
+          ),
+        );
+    }
   }
 }
 
@@ -312,106 +523,6 @@ class _MobileNav extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// Placeholder views for Milestone 1 shell — each will be replaced by its
-/// full feature screen across Milestones 3–7.
-class _PageBody extends StatelessWidget {
-  const _PageBody({
-    required this.page,
-    required this.health,
-    required this.topInset,
-    required this.bottomInset,
-    required this.onRetry,
-  });
-
-  final AppPage page;
-  final ServerBootState health;
-  final double topInset;
-  final double bottomInset;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    if (health.checking && page == AppPage.home) {
-      return ListView(
-        padding: EdgeInsets.fromLTRB(16, topInset, 16, bottomInset),
-        children: const [
-          SkeletonCard(),
-          SizedBox(height: 12),
-          SkeletonCard(),
-          SizedBox(height: 12),
-          SkeletonCard(),
-        ],
-      );
-    }
-
-    if (!health.isOnline &&
-        (page == AppPage.home ||
-            page == AppPage.library ||
-            page == AppPage.diagnostics)) {
-      return Padding(
-        padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
-        child: OfflineState(
-          detail: health.lastError,
-          onRetry: onRetry,
-        ),
-      );
-    }
-
-    final (icon, title, body) = switch (page) {
-      AppPage.home => (
-          LucideIcons.disc3,
-          'Nothing suggested yet',
-          'New picks appear here once the server responds.',
-        ),
-      AppPage.search => (
-          LucideIcons.searchX,
-          'Search for a song or artist',
-          'Results land here — try a title, artist, or album.',
-        ),
-      AppPage.library => (
-          LucideIcons.library,
-          'Your library is empty',
-          'Nothing downloaded yet — search for a song and download it.',
-        ),
-      AppPage.liked => (
-          LucideIcons.heart,
-          'Nothing liked yet',
-          'Use ⋯ → Like on any song and it lands here.',
-        ),
-      AppPage.lyrics => (
-          LucideIcons.micVocal,
-          'No song playing',
-          'Pick a song and its lyrics land here.',
-        ),
-      AppPage.diagnostics => (
-          LucideIcons.wrench,
-          'Downloader diagnostics',
-          'Backend is connected (${health.health?.backend ?? "ready"}).',
-        ),
-      AppPage.profile => (
-          LucideIcons.userRound,
-          'Make it yours',
-          'Sign in to personalize your profile and sync liked songs.',
-        ),
-      AppPage.update => (
-          LucideIcons.rocket,
-          'App updates',
-          'This build: 0.4.3',
-        ),
-    };
-
-    return Padding(
-      padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
-      child: EmptyState(
-        icon: icon,
-        variant: EmptyStateVariant.inline,
-        title: title,
-        body: body,
       ),
     );
   }

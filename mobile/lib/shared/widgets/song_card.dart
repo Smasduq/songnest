@@ -1,0 +1,683 @@
+import 'dart:math' as math;
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/api/music_api_client.dart';
+import '../../core/models/music_models.dart';
+import '../../core/theme/songnest_theme.dart';
+import 'eq_bars.dart';
+
+enum DlState { idle, queued, working, done, error }
+
+/// Context-dependent swipe-left action matching `web/src/components/song-card.tsx`:
+/// library deletes, downloaded songs elsewhere like/unlike, others download.
+enum SwipeLeftKind { download, delete, like }
+
+class SongCard extends StatefulWidget {
+  const SongCard({
+    super.key,
+    required this.song,
+    required this.downloadableDz,
+    required this.liked,
+    required this.dl,
+    required this.dlProgress,
+    required this.downloaded,
+    this.active = false,
+    this.playing = false,
+    this.resolving = false,
+    required this.swipeLeft,
+    required this.onToggleLike,
+    required this.onDownload,
+    this.onDelete,
+    required this.onSwipeLeft,
+    required this.onAddToQueue,
+    required this.onPlay,
+    this.localOnly = false,
+  });
+
+  final Song song;
+  final int? downloadableDz;
+  final bool liked;
+  final DlState dl;
+  final int dlProgress;
+  final bool downloaded;
+  final bool active;
+  final bool playing;
+  final bool resolving;
+  final SwipeLeftKind swipeLeft;
+  final VoidCallback onToggleLike;
+  final VoidCallback onDownload;
+  final VoidCallback? onDelete;
+  final VoidCallback onSwipeLeft;
+  final VoidCallback onAddToQueue;
+  final VoidCallback onPlay;
+  final bool localOnly;
+
+  @override
+  State<SongCard> createState() => _SongCardState();
+}
+
+class _SongCardState extends State<SongCard>
+    with SingleTickerProviderStateMixin {
+  static const double _commitPx = 90.0;
+  static const double _hysteresisPx = 78.0;
+  static const double _revealPx = 20.0;
+
+  late final AnimationController _snapCtrl;
+  double _dragX = 0;
+  double _snapFrom = 0;
+  bool _edgeStart = false;
+  String? _crossed; // 'left' | 'right' | null
+  DateTime _lastSwipeCommit = DateTime.fromMillisecondsSinceEpoch(0);
+
+  @override
+  void initState() {
+    super.initState();
+    _snapCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    )..addListener(() {
+        final t = Curves.easeOutBack.transform(_snapCtrl.value);
+        setState(() {
+          _dragX = _snapFrom * (1 - t);
+        });
+      });
+  }
+
+  @override
+  void dispose() {
+    _snapCtrl.dispose();
+    super.dispose();
+  }
+
+  bool get _tapBlocked =>
+      DateTime.now().difference(_lastSwipeCommit).inMilliseconds < 500;
+
+  void _onDragStart(DragStartDetails details) {
+    _snapCtrl.stop();
+    // Left 40px belongs to edge-swipe-back (matches SongCard edgeStartRef).
+    _edgeStart = details.globalPosition.dx < 40;
+    _crossed = null;
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (_edgeStart) return;
+    final next = (_dragX + details.delta.dx * 0.65).clamp(-132.0, 132.0);
+    if (_crossed == null) {
+      if (next < -_commitPx) {
+        _crossed = 'left';
+        HapticFeedback.mediumImpact();
+      } else if (next > _commitPx) {
+        _crossed = 'right';
+        HapticFeedback.mediumImpact();
+      }
+    } else if (_crossed == 'left' && next > -_hysteresisPx) {
+      _crossed = null;
+    } else if (_crossed == 'right' && next < _hysteresisPx) {
+      _crossed = null;
+    }
+    setState(() => _dragX = next);
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    if (_edgeStart) {
+      _edgeStart = false;
+      _animateSnapBack();
+      return;
+    }
+    final vx = details.velocity.pixelsPerSecond.dx;
+    if (_dragX > _commitPx || vx > 600) {
+      _lastSwipeCommit = DateTime.now();
+      widget.onAddToQueue();
+    } else if (_dragX < -_commitPx || vx < -600) {
+      _lastSwipeCommit = DateTime.now();
+      if (widget.swipeLeft == SwipeLeftKind.download) {
+        final canDownload = widget.downloadableDz != null &&
+            (widget.dl == DlState.idle || widget.dl == DlState.error);
+        if (canDownload) widget.onSwipeLeft();
+      } else {
+        widget.onSwipeLeft();
+      }
+    }
+    _crossed = null;
+    _animateSnapBack();
+  }
+
+  void _animateSnapBack() {
+    if (_dragX.abs() < 0.5) {
+      setState(() => _dragX = 0);
+      return;
+    }
+    _snapFrom = _dragX;
+    _snapCtrl.forward(from: 0);
+  }
+
+  Future<void> _openContextMenu() async {
+    if (_tapBlocked) return;
+    HapticFeedback.selectionClick();
+    final c = context.colors;
+    final canDownload = widget.downloadableDz != null &&
+        widget.dl != DlState.working &&
+        widget.dl != DlState.queued &&
+        !widget.downloaded;
+
+    final dlLabel = switch (widget.dl) {
+      DlState.working => 'Downloading ${widget.dlProgress}%',
+      DlState.queued => 'Queued',
+      _ when widget.downloaded => 'Downloaded',
+      DlState.error => 'Retry download',
+      _ => 'Download',
+    };
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: c.muted,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    _CoverThumb(
+                      url: widget.song.coverUrl,
+                      size: 44,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.song.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              color: c.foreground,
+                            ),
+                          ),
+                          Text(
+                            '${widget.song.artist} · ${widget.song.album}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: c.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Divider(color: c.border.withValues(alpha: 0.4), height: 1),
+                const SizedBox(height: 6),
+                _MenuTile(
+                  icon: widget.liked ? Icons.favorite_rounded : LucideIcons.heart,
+                  label: widget.liked ? 'Unlike' : 'Like',
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    widget.onToggleLike();
+                  },
+                ),
+                _MenuTile(
+                  icon: widget.downloaded
+                      ? LucideIcons.check
+                      : LucideIcons.download,
+                  label: dlLabel,
+                  enabled: canDownload,
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    widget.onDownload();
+                  },
+                ),
+                _MenuTile(
+                  icon: LucideIcons.listPlus,
+                  label: 'Add to queue',
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    widget.onAddToQueue();
+                  },
+                ),
+                if (widget.onDelete != null)
+                  _MenuTile(
+                    icon: LucideIcons.trash2,
+                    label: 'Delete',
+                    destructive: true,
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      widget.onDelete?.call();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final rightReveal = (_dragX / _revealPx).clamp(0.0, 1.0);
+    final leftReveal = (-_dragX / _revealPx).clamp(0.0, 1.0);
+
+    final IconData leftIcon = switch (widget.swipeLeft) {
+      SwipeLeftKind.delete => LucideIcons.trash2,
+      SwipeLeftKind.like =>
+        widget.liked ? Icons.favorite_rounded : LucideIcons.heart,
+      SwipeLeftKind.download => LucideIcons.download,
+    };
+
+    return Stack(
+      children: [
+        // Swipe-right reveal pill (Add to queue)
+        if (rightReveal > 0)
+          Positioned.fill(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Opacity(
+                opacity: rightReveal,
+                child: Transform.scale(
+                  scale: 0.7 + 0.3 * rightReveal,
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    width: 96,
+                    decoration: BoxDecoration(
+                      color: c.primary,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.only(left: 18),
+                    child: Icon(
+                      LucideIcons.listPlus,
+                      size: 20,
+                      color: c.primaryForeground,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+        // Swipe-left reveal pill (Delete / Like / Download)
+        if (leftReveal > 0)
+          Positioned.fill(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Opacity(
+                opacity: leftReveal,
+                child: Transform.scale(
+                  scale: 0.7 + 0.3 * leftReveal,
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    width: 108,
+                    decoration: BoxDecoration(
+                      color: widget.swipeLeft == SwipeLeftKind.delete
+                          ? c.destructive
+                          : c.primary,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 18),
+                    child: Icon(
+                      leftIcon,
+                      size: 20,
+                      color: widget.swipeLeft == SwipeLeftKind.delete
+                          ? c.destructiveForeground
+                          : c.primaryForeground,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+        // Foreground draggable song card
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: _onDragStart,
+          onHorizontalDragUpdate: _onDragUpdate,
+          onHorizontalDragEnd: _onDragEnd,
+          onHorizontalDragCancel: _animateSnapBack,
+          onLongPress: _openContextMenu,
+          child: Transform.translate(
+            offset: Offset(_dragX, 0),
+            child: Material(
+              color: widget.active
+                  ? c.foreground.withValues(alpha: 0.08)
+                  : c.background,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () {
+                  if (!_tapBlocked) widget.onPlay();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      // Artwork + EqChip / Resolving overlay
+                      SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(13),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _CoverThumb(
+                                url: widget.song.coverUrl,
+                                size: 52,
+                                radius: 13,
+                              ),
+                              if (widget.resolving)
+                                ColoredBox(
+                                  color: c.background.withValues(alpha: 0.65),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: c.foreground,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (widget.active && !widget.resolving)
+                                EqChip(playing: widget.playing),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+
+                      // Title, artist · album, duration
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.song.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                color: c.foreground,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${widget.song.artist} · ${widget.song.album}${widget.localOnly ? ' · local only' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: c.mutedForeground,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              formatTime(widget.song.duration),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: 1.8,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: c.mutedForeground,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+
+                      // Status indicators
+                      if (widget.liked)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Icon(
+                            Icons.favorite_rounded,
+                            size: 16,
+                            color: c.foreground,
+                          ),
+                        ),
+                      if (widget.dl == DlState.working)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CustomPaint(
+                              painter: _ProgressRingPainter(
+                                progress: widget.dlProgress / 100.0,
+                                trackColor:
+                                    c.foreground.withValues(alpha: 0.16),
+                                fillColor: c.foreground,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (widget.dl == DlState.queued)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                LucideIcons.clock,
+                                size: 14,
+                                color: c.mutedForeground,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                'Queued',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: c.mutedForeground,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (widget.downloaded &&
+                          widget.dl != DlState.working &&
+                          widget.dl != DlState.queued)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Icon(
+                            LucideIcons.check,
+                            size: 16,
+                            color: c.foreground,
+                          ),
+                        ),
+                      if (widget.dl == DlState.error)
+                        IconButton(
+                          onPressed: widget.onDownload,
+                          tooltip: 'Retry download',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            LucideIcons.rotateCcw,
+                            size: 15,
+                            color: c.mutedForeground,
+                          ),
+                        ),
+                      IconButton(
+                        onPressed: _openContextMenu,
+                        tooltip: 'More actions',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          LucideIcons.ellipsisVertical,
+                          size: 18,
+                          color: c.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CoverThumb extends StatelessWidget {
+  const _CoverThumb({
+    required this.url,
+    required this.size,
+    this.radius = 12,
+  });
+
+  final String url;
+  final double size;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final placeholder = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            c.foreground.withValues(alpha: 0.22),
+            c.foreground.withValues(alpha: 0.06),
+          ],
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        LucideIcons.music,
+        size: size * 0.4,
+        color: c.mutedForeground.withValues(alpha: 0.7),
+      ),
+    );
+
+    if (url.trim().isEmpty) return placeholder;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: CachedNetworkImage(
+        imageUrl: url,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        placeholder: (_, _) => placeholder,
+        errorWidget: (_, _, _) => placeholder,
+      ),
+    );
+  }
+}
+
+class _ProgressRingPainter extends CustomPainter {
+  _ProgressRingPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.fillColor,
+  });
+
+  final double progress;
+  final Color trackColor;
+  final Color fillColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - 2.4) / 2;
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2;
+    final fillPaint = Paint()
+      ..color = fillColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(center, radius, trackPaint);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      2 * math.pi * progress.clamp(0.0, 1.0),
+      false,
+      fillPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ProgressRingPainter old) =>
+      old.progress != progress || old.fillColor != fillColor;
+}
+
+class _MenuTile extends StatelessWidget {
+  const _MenuTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.enabled = true,
+    this.destructive = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool enabled;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final fg = !enabled
+        ? c.mutedForeground.withValues(alpha: 0.45)
+        : destructive
+            ? c.destructive
+            : c.foreground;
+    return ListTile(
+      enabled: enabled,
+      onTap: enabled ? onTap : null,
+      dense: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      leading: Icon(icon, size: 18, color: fg),
+      title: Text(
+        label,
+        style: TextStyle(fontSize: 14.5, color: fg, fontWeight: FontWeight.w500),
+      ),
+    );
+  }
+}
