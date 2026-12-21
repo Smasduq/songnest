@@ -13,3 +13,9 @@
   - **Commit**: `bcaa132`
   - **Summary**: Added `crates/android-ffi` cdylib JNI bridge (`ndk-context` + `songnest_server::run` with `songnestpy`), excluded it from desktop workspace builds, bundled `songnestpy.py` with opt-in Chaquopy 17.0.0 (Python 3.11 + `yt-dlp==2026.08.19`), wired `NativeBackend.kt`, `MainActivity.kt` `com.songnest.app/backend` channel, Dart `NativeBackendChannel`, and `mobile/scripts/build-android-backend.sh`.
   - **Verification**: `flutter analyze` (0 issues), `flutter test` (21/21 passed).
+- **Milestone 3 — Home, Search, Library, Liked, SongCard & Download Queue**
+  - **Issue**: #5
+  - **PR**: https://github.com/Icedmist/songnest/pull/6
+  - **Commit**: `8828df3`
+  - **Summary**: Implemented universal `SongCard` (`EqChip`, circular progress ring, bidirectional swipe + ±90px haptics, context menu), `DownloadQueueController` (2-slot gate, 2s spacing, 409 handling, 5-min cooldown), `MusicDataController` (reconciled `downloadedDz`, 6s Undo delete, `refreshArtists`, 60s health banner poll), `HomeScreen`, `SearchScreen` (250ms autocomplete), `LibraryScreen`, and `LikedScreen`.
+  - **Verification**: `flutter analyze` (0 issues), `flutter test` (27/27 passed).

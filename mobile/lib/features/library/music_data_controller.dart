@@ -92,7 +92,8 @@ final onLocalLikeChangedProvider =
 
 /// Optional callback invoked when a library song is removed so the player
 /// (Milestone 4) can unqueue / skip if it was playing.
-final onTrackRemovedProvider = Provider<void Function(String songId)?>((ref) => null);
+final onTrackRemovedProvider =
+    Provider<void Function(String songId)?>((ref) => null);
 
 /// Central state for library, suggestions, likes, downloadedDz persistence,
 /// 6-second Undo delete, and 60s downloader health banner polling.

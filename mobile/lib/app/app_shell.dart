@@ -1,29 +1,36 @@
+import 'dart:async';
+import 'dart:ui';
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../core/models/music_models.dart';
 import '../core/theme/songnest_theme.dart';
 import '../features/home/home_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/liked/liked_screen.dart';
+import '../features/now_playing/mini_player.dart';
+import '../features/now_playing/now_playing_sheet.dart';
+import '../features/player/player_controller.dart';
 import '../features/search/search_controller.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_sheet.dart';
 import '../shared/widgets/empty_state.dart';
 import '../shared/widgets/glass_container.dart';
+import '../shared/widgets/seek_bar.dart';
 import 'navigation_controller.dart';
 import 'providers.dart';
-import 'toast_controller.dart';
 import 'toast_host.dart';
 
 /// Main mobile shell matching `web/src/App.tsx`:
 /// - Frosted `MobileHeader` (with live Search pill on Search tab)
 /// - Edge-swipe-back (left 20px)
 /// - Animated page transitions
-/// - Frosted ambient `#bottom-stack` with 4-tab `MobileNav`
-/// - Slide-in `SettingsSheet` & `ToastHost`
+/// - Frosted ambient `#bottom-stack` with blurred album cover glow,
+///   `MiniPlayer`, `MobileSeekBar`, and 4-tab `MobileNav`
+/// - Draggable 2-detent `NowPlayingSheet`, slide-in `SettingsSheet`, `ToastHost`
 /// - `PopScope` Android hardware back priority chain
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
@@ -101,22 +108,12 @@ class _AppShellState extends ConsumerState<AppShell> {
         AppPage.update => 'App updates',
       };
 
-  void _onPlayHitPlaceholder(SearchHit hit) {
-    ref.read(toastProvider.notifier).show('Playing ${hit.title}…');
-  }
-
-  void _onPlaySongPlaceholder(Song song) {
-    ref.read(toastProvider.notifier).show('Playing ${song.title}…');
-  }
-
-  void _onAddToQueuePlaceholder(Song song) {
-    ref.read(toastProvider.notifier).show('Added to queue');
-  }
-
   @override
   Widget build(BuildContext context) {
     final nav = ref.watch(navigationProvider);
     final navCtrl = ref.read(navigationProvider.notifier);
+    final player = ref.watch(playerProvider);
+    final playerCtrl = ref.read(playerProvider.notifier);
     final searchState = ref.watch(searchControllerProvider);
     final health = ref.watch(serverHealthProvider);
     final c = context.colors;
@@ -124,7 +121,6 @@ class _AppShellState extends ConsumerState<AppShell> {
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final reduceMotion = context.reduceMotion;
 
-    // Sync search text field when autocomplete pick updates query.
     if (_searchCtrl.text != searchState.query) {
       _searchCtrl.value = TextEditingValue(
         text: searchState.query,
@@ -132,10 +128,11 @@ class _AppShellState extends ConsumerState<AppShell> {
       );
     }
 
+    final activeTrack = player.currentTrack;
     const headerHeight = 56.0;
-    const navBarHeight = 64.0;
+    final bottomStackHeight = activeTrack != null ? 132.0 : 68.0;
     final topInset = topPad + headerHeight + 12;
-    final bottomInset = bottomPad + navBarHeight + 24;
+    final bottomInset = bottomPad + bottomStackHeight + 16;
 
     return PopScope(
       canPop: false,
@@ -184,6 +181,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                     child: _buildPage(
                       page: nav.currentPage,
                       health: health,
+                      player: player,
+                      playerCtrl: playerCtrl,
                       topInset: topInset,
                       bottomInset: bottomInset,
                     ),
@@ -270,32 +269,95 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             ),
 
-            // Fixed frosted bottom stack (#bottom-stack)
+            // Fixed frosted bottom stack (#bottom-stack) with ambient cover glow
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
-              child: GlassContainer(
+              child: ClipRRect(
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(24),
                 ),
-                border: Border(
-                  top: BorderSide(
-                    color: c.border.withValues(alpha: 0.4),
-                  ),
-                ),
-                padding: EdgeInsets.only(bottom: bottomPad),
-                child: _MobileNav(
-                  current: nav.currentPage,
-                  onNavigate: (page) {
-                    if (page != AppPage.search) {
-                      _searchFocus.unfocus();
-                    }
-                    navCtrl.go(page);
-                  },
+                child: Stack(
+                  children: [
+                    if (activeTrack != null && activeTrack.coverUrl.isNotEmpty)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ImageFiltered(
+                                imageFilter: ImageFilter.blur(
+                                  sigmaX: 28,
+                                  sigmaY: 28,
+                                ),
+                                child: Opacity(
+                                  opacity: 0.42,
+                                  child: CachedNetworkImage(
+                                    imageUrl: activeTrack.coverUrl,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.bottomCenter,
+                                    end: Alignment.topCenter,
+                                    colors: [
+                                      c.background.withValues(alpha: 0.78),
+                                      c.background.withValues(alpha: 0.38),
+                                      Colors.transparent,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    GlassContainer(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
+                      opacity: activeTrack != null ? 0.58 : 0.74,
+                      border: Border(
+                        top: BorderSide(
+                          color: c.border.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      padding: EdgeInsets.only(bottom: bottomPad),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (activeTrack != null) ...[
+                            MiniPlayer(
+                              onOpen: () => navCtrl.openNowPlaying(),
+                            ),
+                            const MobileSeekBar(),
+                          ],
+                          _MobileNav(
+                            current: nav.currentPage,
+                            onNavigate: (page) {
+                              if (page != AppPage.search) {
+                                _searchFocus.unfocus();
+                              }
+                              navCtrl.go(page);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
+
+            // Draggable NowPlayingSheet overlay
+            if (nav.nowPlayingOpen)
+              NowPlayingSheet(
+                onClose: navCtrl.closeNowPlaying,
+              ),
 
             // Slide-in SettingsSheet
             if (nav.settingsOpen)
@@ -309,7 +371,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
 
             // Floating ToastHost
-            const ToastHost(bottomOffset: 88),
+            ToastHost(bottomOffset: activeTrack != null ? 148 : 88),
           ],
         ),
       ),
@@ -391,37 +453,53 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget _buildPage({
     required AppPage page,
     required ServerBootState health,
+    required PlayerState player,
+    required PlayerController playerCtrl,
     required double topInset,
     required double bottomInset,
   }) {
+    final activeId = player.currentTrack?.id;
     switch (page) {
       case AppPage.home:
         return HomeScreen(
           topInset: topInset,
           bottomInset: bottomInset,
-          onPlayHit: _onPlayHitPlaceholder,
-          onAddToQueue: _onAddToQueuePlaceholder,
+          activeTrackId: activeId,
+          playing: player.playing,
+          resolvingDz: player.resolvingDz,
+          onPlayHit: (hit) =>
+              unawaited(playerCtrl.playDz(hit.dz, hint: hit.toSong())),
+          onAddToQueue: playerCtrl.addToQueue,
         );
       case AppPage.search:
         return SearchScreen(
           topInset: topInset,
           bottomInset: bottomInset,
-          onPlayHit: _onPlayHitPlaceholder,
-          onAddToQueue: _onAddToQueuePlaceholder,
+          activeTrackId: activeId,
+          playing: player.playing,
+          resolvingDz: player.resolvingDz,
+          onPlayHit: (hit) =>
+              unawaited(playerCtrl.playDz(hit.dz, hint: hit.toSong())),
+          onAddToQueue: playerCtrl.addToQueue,
         );
       case AppPage.library:
         return LibraryScreen(
           topInset: topInset,
           bottomInset: bottomInset,
-          onPlaySong: _onPlaySongPlaceholder,
-          onAddToQueue: _onAddToQueuePlaceholder,
+          activeTrackId: activeId,
+          playing: player.playing,
+          onPlaySong: playerCtrl.playSong,
+          onAddToQueue: playerCtrl.addToQueue,
         );
       case AppPage.liked:
         return LikedScreen(
           topInset: topInset,
           bottomInset: bottomInset,
-          onPlaySong: _onPlaySongPlaceholder,
-          onAddToQueue: _onAddToQueuePlaceholder,
+          activeTrackId: activeId,
+          playing: player.playing,
+          resolvingDz: player.resolvingDz,
+          onPlaySong: playerCtrl.playSong,
+          onAddToQueue: playerCtrl.addToQueue,
         );
       case AppPage.lyrics:
         return Padding(
