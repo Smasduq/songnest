@@ -4,30 +4,20 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/api/accounts_api_client.dart';
 import '../core/api/music_api_client.dart';
 import '../core/artwork/artwork_color_extractor.dart';
 import '../core/models/music_models.dart';
 import '../core/native/native_backend_channel.dart';
 import '../core/storage/prefs_store.dart';
-import '../core/storage/secure_token_store.dart';
 
 /// Must be overridden in `ProviderScope` at startup (or in tests).
 final prefsStoreProvider = Provider<PrefsStore>(
   (ref) => throw UnimplementedError('prefsStoreProvider must be overridden'),
 );
 
-final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore());
-
 final musicApiProvider = Provider<MusicApiClient>((ref) {
   final prefs = ref.watch(prefsStoreProvider);
   return MusicApiClient(baseUrlProvider: prefs.getMusicServerUrl);
-});
-
-final accountsApiProvider = Provider<AccountsApiClient>((ref) {
-  final prefs = ref.watch(prefsStoreProvider);
-  final tokens = ref.watch(tokenStoreProvider);
-  return AccountsApiClient(prefs: prefs, tokenStore: tokens);
 });
 
 final artworkColorExtractorProvider = Provider<ArtworkColorExtractor>(

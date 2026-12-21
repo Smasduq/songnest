@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/providers.dart';
-import '../../core/api/accounts_api_client.dart';
 import '../../core/models/music_models.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/skeleton_card.dart';
@@ -106,7 +105,6 @@ class LibraryScreen extends ConsumerWidget {
               onSwipeLeft: () => ctrl.deleteSong(song),
               onAddToQueue: () => onAddToQueue(song),
               onPlay: () => onPlaySong(song),
-              localOnly: isLocalOnly(song),
             ),
           );
         },

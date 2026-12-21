@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// All Songnest SPA pages mirroring `web/src/components/sidebar.tsx`.
+/// All Songnest Android pages (no auth/profile routes).
 enum AppPage {
   home,
   search,
@@ -8,7 +8,6 @@ enum AppPage {
   liked,
   lyrics,
   diagnostics,
-  profile,
   update,
 }
 
@@ -19,7 +18,6 @@ class NavigationState {
     this.nowPlayingOpen = false,
     this.nowPlayingFull = false,
     this.fullScreenLyricsOpen = false,
-    this.authOpen = false,
   });
 
   final List<AppPage> history;
@@ -27,7 +25,6 @@ class NavigationState {
   final bool nowPlayingOpen;
   final bool nowPlayingFull;
   final bool fullScreenLyricsOpen;
-  final bool authOpen;
 
   AppPage get currentPage => history.isEmpty ? AppPage.home : history.last;
   bool get canGoBack => history.length > 1;
@@ -38,7 +35,6 @@ class NavigationState {
     bool? nowPlayingOpen,
     bool? nowPlayingFull,
     bool? fullScreenLyricsOpen,
-    bool? authOpen,
   }) {
     return NavigationState(
       history: history ?? this.history,
@@ -46,15 +42,13 @@ class NavigationState {
       nowPlayingOpen: nowPlayingOpen ?? this.nowPlayingOpen,
       nowPlayingFull: nowPlayingFull ?? this.nowPlayingFull,
       fullScreenLyricsOpen: fullScreenLyricsOpen ?? this.fullScreenLyricsOpen,
-      authOpen: authOpen ?? this.authOpen,
     );
   }
 }
 
-/// Manages page history and overlay sheets with exact Android back-button
-/// priority matching `web/src/App.tsx`:
+/// Manages page history and overlay sheets with Android back-button priority:
 /// Settings -> Full-Screen Lyrics -> Now Playing (full -> normal -> closed)
-/// -> Auth -> Page history pop -> Exit app.
+/// -> Page history pop -> Exit app.
 class NavigationController extends Notifier<NavigationState> {
   @override
   NavigationState build() => const NavigationState();
@@ -91,9 +85,6 @@ class NavigationController extends Notifier<NavigationState> {
   void closeFullScreenLyrics() =>
       state = state.copyWith(fullScreenLyricsOpen: false);
 
-  void openAuth() => state = state.copyWith(authOpen: true);
-  void closeAuth() => state = state.copyWith(authOpen: false);
-
   /// Returns `true` if the back press was consumed in-app; `false` means the
   /// OS may exit/minimize the app.
   bool handleBackPress() {
@@ -111,10 +102,6 @@ class NavigationController extends Notifier<NavigationState> {
       } else {
         closeNowPlaying();
       }
-      return true;
-    }
-    if (state.authOpen) {
-      closeAuth();
       return true;
     }
     if (state.canGoBack) {

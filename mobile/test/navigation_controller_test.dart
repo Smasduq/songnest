@@ -30,7 +30,6 @@ void main() {
 
     final ctrl = container.read(navigationProvider.notifier);
     ctrl.go(AppPage.liked);
-    ctrl.openAuth();
     ctrl.openNowPlaying(full: true);
     ctrl.openFullScreenLyrics();
     ctrl.openSettings();
@@ -52,15 +51,11 @@ void main() {
     expect(ctrl.handleBackPress(), isTrue);
     expect(container.read(navigationProvider).nowPlayingOpen, isFalse);
 
-    // 5. Auth closes
-    expect(ctrl.handleBackPress(), isTrue);
-    expect(container.read(navigationProvider).authOpen, isFalse);
-
-    // 6. Page history pops back to Home
+    // 5. Page history pops back to Home
     expect(ctrl.handleBackPress(), isTrue);
     expect(container.read(navigationProvider).currentPage, AppPage.home);
 
-    // 7. At root -> returns false so OS can exit
+    // 6. At root -> returns false so OS can exit
     expect(ctrl.handleBackPress(), isFalse);
   });
 }

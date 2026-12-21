@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:songnest_mobile/app/providers.dart';
 import 'package:songnest_mobile/core/api/music_api_client.dart';
 import 'package:songnest_mobile/core/storage/prefs_store.dart';
-import 'package:songnest_mobile/core/storage/secure_token_store.dart';
 import 'package:songnest_mobile/main.dart';
 
 void main() {
@@ -21,7 +20,6 @@ void main() {
       ProviderScope(
         overrides: [
           prefsStoreProvider.overrideWithValue(prefs),
-          tokenStoreProvider.overrideWithValue(MemoryTokenStore()),
           musicApiProvider.overrideWithValue(
             MusicApiClient(
               baseUrlProvider: () => 'http://127.0.0.1:8787',

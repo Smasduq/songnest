@@ -25,3 +25,9 @@
   - **Commit**: `578c94f`
   - **Summary**: Implemented `SongnestAudioHandler` (`audio_service` + `just_audio` + `audio_session` MediaSession foreground service, lockscreen artwork & controls, headphone unplug pause, API 33+ notification permission), `PlayerController` & `planLibraryTracks` state machine (`retryMatch`, Shuffle, Repeat `off`/`all`/`one`, `prev()` >3s restart, optimistic `playDz` with rollback), `MiniPlayer`, `MobileSeekBar`, `SongnestSeekBar`, `BurstButton`, `MarqueeText`, 2-detent `NowPlayingSheet`, and reorderable `QueueList`.
   - **Verification**: `flutter analyze` (0 issues), `flutter test` (30/30 passed).
+- **Milestone 5 — 60fps Time-Synced Lyrics & SparklesText**
+  - **Issue**: #9
+  - **PR**: https://github.com/Icedmist/songnest/pull/10
+  - **Commit**: `2838a31`
+  - **Summary**: Implemented animated 4-point `SparklesText` painter tinted by `ArtworkColorExtractor` dual palette, `LyricsPanel` with 60fps `Ticker` sync, binary search `activeLyricIndex`, tap-to-seek, centered auto-scroll with manual-drag grace pause + "Sync to current" pill, instrumental dots (`· · ·`), persistent `±100ms` offset bar (`[-5000, 5000]`), all 6 states, and `FullScreenLyricsScreen` with ambient blurred album cover wash & bottom controls.
+  - **Verification**: `flutter analyze` (0 issues), `flutter test` (32/32 passed).

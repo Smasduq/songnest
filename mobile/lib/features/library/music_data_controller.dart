@@ -85,13 +85,8 @@ class MusicDataState {
   }
 }
 
-/// Optional callback invoked when the user likes/unlikes a song so the
-/// Account Likes Sync worker (Milestone 6) can enqueue the change.
-final onLocalLikeChangedProvider =
-    Provider<void Function(Song song, bool liked)?>((ref) => null);
-
 /// Optional callback invoked when a library song is removed so the player
-/// (Milestone 4) can unqueue / skip if it was playing.
+/// can unqueue / skip if it was playing.
 final onTrackRemovedProvider =
     Provider<void Function(String songId)?>((ref) => null);
 
@@ -306,54 +301,8 @@ class MusicDataController extends Notifier<MusicDataState> {
       await ref.read(musicApiProvider).setLiked(song, nextLiked);
       await refreshLikes();
     } catch (_) {
-      // Offline: optimistic local state preserved; sync outbox still queues.
+      // Offline: optimistic local state preserved.
     }
-
-    ref.read(onLocalLikeChangedProvider)?.call(song, nextLiked);
-  }
-
-  /// Apply a remote like from the Accounts Sync worker.
-  Future<void> applyRemoteLike({
-    required int dz,
-    required bool liked,
-    required String title,
-    required String artist,
-    required String album,
-    required String cover,
-  }) async {
-    final song = Song(
-      id: 'dz-$dz',
-      title: title,
-      artist: artist,
-      album: album,
-      duration: 0,
-      coverUrl: cover,
-      streamUrl: '',
-      deezerId: dz,
-    );
-    await ref.read(musicApiProvider).setLiked(song, liked);
-    if (_disposed) return;
-
-    final key = 'dz:$dz';
-    final nextLikes = {...state.likes};
-    if (liked) {
-      nextLikes.add(key);
-    } else {
-      nextLikes.remove(key);
-    }
-    final nextRows = liked
-        ? [
-            ...state.likedRows.where((r) => r.key != key),
-            LikedRow(
-              key: key,
-              title: title,
-              artist: artist,
-              album: album,
-              cover: cover,
-            ),
-          ]
-        : state.likedRows.where((r) => r.key != key).toList();
-    state = state.copyWith(likes: nextLikes, likedRows: nextRows);
   }
 
   /// Deferred 6-second delete with Undo toast (mirrors `deleteSong` in `App.tsx`).

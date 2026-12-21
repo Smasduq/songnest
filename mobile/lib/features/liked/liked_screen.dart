@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/api/accounts_api_client.dart';
 import '../../core/api/music_api_client.dart';
 import '../../core/models/music_models.dart';
 import '../../shared/widgets/empty_state.dart';
@@ -94,7 +93,6 @@ class LikedScreen extends ConsumerWidget {
               },
               onAddToQueue: () => onAddToQueue(song),
               onPlay: () => onPlaySong(song),
-              localOnly: isLocalOnly(song),
             ),
           );
         },

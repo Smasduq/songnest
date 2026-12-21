@@ -12,20 +12,17 @@ import '../../core/theme/songnest_theme.dart';
 const String kWhatsappCommunityUrl =
     'https://chat.whatsapp.com/COutxvPnS4J3W5vyDSeWxv';
 
-/// Full-screen slide-in Settings sheet matching `settings-sheet.tsx` +
-/// `settings-panel.tsx`, plus collapsible Server/Accounts URL overrides
-/// for LAN testing & self-hosting.
+/// Full-screen slide-in Settings sheet: Themes, Downloader diagnostics,
+/// App updates, WhatsApp community, and Music server URL override.
 class SettingsSheet extends ConsumerStatefulWidget {
   const SettingsSheet({
     super.key,
     required this.onClose,
-    required this.onOpenProfile,
     required this.onOpenDiagnostics,
     required this.onOpenUpdates,
   });
 
   final VoidCallback onClose;
-  final VoidCallback onOpenProfile;
   final VoidCallback onOpenDiagnostics;
   final VoidCallback onOpenUpdates;
 
@@ -36,20 +33,17 @@ class SettingsSheet extends ConsumerStatefulWidget {
 class _SettingsSheetState extends ConsumerState<SettingsSheet> {
   bool _showConnection = false;
   late final TextEditingController _musicUrlCtrl;
-  late final TextEditingController _accountsUrlCtrl;
 
   @override
   void initState() {
     super.initState();
     final prefs = ref.read(prefsStoreProvider);
     _musicUrlCtrl = TextEditingController(text: prefs.getMusicServerUrl());
-    _accountsUrlCtrl = TextEditingController(text: prefs.getAccountsUrl());
   }
 
   @override
   void dispose() {
     _musicUrlCtrl.dispose();
-    _accountsUrlCtrl.dispose();
     super.dispose();
   }
 
@@ -67,23 +61,20 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
     }
   }
 
-  Future<void> _saveUrls() async {
+  Future<void> _saveUrl() async {
     final prefs = ref.read(prefsStoreProvider);
     await prefs.setMusicServerUrl(_musicUrlCtrl.text);
-    await prefs.setAccountsUrl(_accountsUrlCtrl.text);
     if (!mounted) return;
-    ref.read(toastProvider.notifier).show('Server settings saved');
+    ref.read(toastProvider.notifier).show('Server URL saved');
     await ref.read(serverHealthProvider.notifier).boot();
   }
 
-  Future<void> _resetUrls() async {
+  Future<void> _resetUrl() async {
     final prefs = ref.read(prefsStoreProvider);
     await prefs.resetMusicServerUrl();
-    await prefs.resetAccountsUrl();
     if (!mounted) return;
     _musicUrlCtrl.text = kDefaultMusicServerUrl;
-    _accountsUrlCtrl.text = kDefaultAccountsUrl;
-    ref.read(toastProvider.notifier).show('Reset to default servers');
+    ref.read(toastProvider.notifier).show('Reset to default server');
     await ref.read(serverHealthProvider.notifier).boot();
   }
 
@@ -190,16 +181,6 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                 ),
                 const SizedBox(height: 20),
                 _SettingsTile(
-                  icon: LucideIcons.circleUserRound,
-                  label: 'Profile',
-                  emphasize: true,
-                  onTap: () {
-                    widget.onOpenProfile();
-                    widget.onClose();
-                  },
-                ),
-                const SizedBox(height: 10),
-                _SettingsTile(
                   icon: LucideIcons.wrench,
                   label: 'Downloader diagnostics',
                   onTap: () {
@@ -271,34 +252,12 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Accounts server URL',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: c.mutedForeground,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: _accountsUrlCtrl,
-                          keyboardType: TextInputType.url,
-                          style: TextStyle(fontSize: 14, color: c.foreground),
-                          decoration: const InputDecoration(
-                            hintText: 'https://api.songnest.smasduq.xyz',
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                          ),
-                        ),
                         const SizedBox(height: 14),
                         Row(
                           children: [
                             Expanded(
                               child: OutlinedButton(
-                                onPressed: _resetUrls,
+                                onPressed: _resetUrl,
                                 style: OutlinedButton.styleFrom(
                                   shape: const StadiumBorder(),
                                   side: BorderSide(
@@ -314,7 +273,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: FilledButton(
-                                onPressed: _saveUrls,
+                                onPressed: _saveUrl,
                                 style: FilledButton.styleFrom(
                                   backgroundColor: c.primary,
                                   foregroundColor: c.primaryForeground,
@@ -407,14 +366,12 @@ class _SettingsTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.emphasize = false,
     this.trailing,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool emphasize;
   final Widget? trailing;
 
   @override
@@ -437,8 +394,8 @@ class _SettingsTile extends StatelessWidget {
                   label,
                   style: TextStyle(
                     fontSize: 14.5,
-                    fontWeight: emphasize ? FontWeight.w500 : FontWeight.w400,
-                    color: emphasize ? c.foreground : c.mutedForeground,
+                    fontWeight: FontWeight.w400,
+                    color: c.mutedForeground,
                   ),
                 ),
               ),

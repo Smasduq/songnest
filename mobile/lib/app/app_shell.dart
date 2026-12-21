@@ -106,7 +106,6 @@ class _AppShellState extends ConsumerState<AppShell> {
         AppPage.liked => 'Liked Songs',
         AppPage.lyrics => 'Lyrics',
         AppPage.diagnostics => 'Diagnostics',
-        AppPage.profile => 'Profile',
         AppPage.update => 'App updates',
       };
 
@@ -380,7 +379,6 @@ class _AppShellState extends ConsumerState<AppShell> {
               Positioned.fill(
                 child: SettingsSheet(
                   onClose: navCtrl.closeSettings,
-                  onOpenProfile: () => navCtrl.go(AppPage.profile),
                   onOpenDiagnostics: () => navCtrl.go(AppPage.diagnostics),
                   onOpenUpdates: () => navCtrl.go(AppPage.update),
                 ),
@@ -531,16 +529,6 @@ class _AppShellState extends ConsumerState<AppShell> {
             body: health.isOnline
                 ? 'Backend is connected (${health.health?.backend ?? "ready"}).'
                 : 'Backend is currently offline.',
-          ),
-        );
-      case AppPage.profile:
-        return Padding(
-          padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
-          child: const EmptyState(
-            icon: LucideIcons.userRound,
-            variant: EmptyStateVariant.inline,
-            title: 'Make it yours',
-            body: 'Sign in to personalize your profile and sync liked songs.',
           ),
         );
       case AppPage.update:
