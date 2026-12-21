@@ -11,6 +11,8 @@ import '../core/theme/songnest_theme.dart';
 import '../features/home/home_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/liked/liked_screen.dart';
+import '../features/lyrics/full_screen_lyrics_screen.dart';
+import '../features/lyrics/lyrics_panel.dart';
 import '../features/now_playing/mini_player.dart';
 import '../features/now_playing/now_playing_sheet.dart';
 import '../features/player/player_controller.dart';
@@ -357,6 +359,20 @@ class _AppShellState extends ConsumerState<AppShell> {
             if (nav.nowPlayingOpen)
               NowPlayingSheet(
                 onClose: navCtrl.closeNowPlaying,
+                lyricsBuilder: (track) => LyricsPanel(
+                  track: track,
+                  large: true,
+                  edgeFade: false,
+                  maxHeight: 288,
+                ),
+              ),
+
+            // Full-Screen Lyrics overlay
+            if (nav.fullScreenLyricsOpen)
+              Positioned.fill(
+                child: FullScreenLyricsScreen(
+                  onClose: navCtrl.closeFullScreenLyrics,
+                ),
               ),
 
             // Slide-in SettingsSheet
@@ -502,14 +518,8 @@ class _AppShellState extends ConsumerState<AppShell> {
           onAddToQueue: playerCtrl.addToQueue,
         );
       case AppPage.lyrics:
-        return Padding(
-          padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
-          child: const EmptyState(
-            icon: LucideIcons.micVocal,
-            variant: EmptyStateVariant.inline,
-            title: 'No song playing',
-            body: 'Pick a song and its lyrics land here.',
-          ),
+        return FullScreenLyricsScreen(
+          onClose: () => ref.read(navigationProvider.notifier).back(),
         );
       case AppPage.diagnostics:
         return Padding(

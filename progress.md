@@ -19,3 +19,9 @@
   - **Commit**: `8828df3`
   - **Summary**: Implemented universal `SongCard` (`EqChip`, circular progress ring, bidirectional swipe + ±90px haptics, context menu), `DownloadQueueController` (2-slot gate, 2s spacing, 409 handling, 5-min cooldown), `MusicDataController` (reconciled `downloadedDz`, 6s Undo delete, `refreshArtists`, 60s health banner poll), `HomeScreen`, `SearchScreen` (250ms autocomplete), `LibraryScreen`, and `LikedScreen`.
   - **Verification**: `flutter analyze` (0 issues), `flutter test` (27/27 passed).
+- **Milestone 4 — Background Playback, Now Playing Sheet, MiniPlayer & Queue**
+  - **Issue**: #7
+  - **PR**: https://github.com/Icedmist/songnest/pull/8
+  - **Commit**: `578c94f`
+  - **Summary**: Implemented `SongnestAudioHandler` (`audio_service` + `just_audio` + `audio_session` MediaSession foreground service, lockscreen artwork & controls, headphone unplug pause, API 33+ notification permission), `PlayerController` & `planLibraryTracks` state machine (`retryMatch`, Shuffle, Repeat `off`/`all`/`one`, `prev()` >3s restart, optimistic `playDz` with rollback), `MiniPlayer`, `MobileSeekBar`, `SongnestSeekBar`, `BurstButton`, `MarqueeText`, 2-detent `NowPlayingSheet`, and reorderable `QueueList`.
+  - **Verification**: `flutter analyze` (0 issues), `flutter test` (30/30 passed).
