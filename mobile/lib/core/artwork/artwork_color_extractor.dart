@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -47,6 +48,17 @@ class ArtworkColorExtractor {
     if (url.trim().isEmpty) return ArtworkPalette.fallback;
     final existing = _cache[url];
     if (existing != null) return existing;
+
+    if (url.startsWith('file://')) {
+      try {
+        final bytes = await File(url.substring(7)).readAsBytes();
+        final palette = await extractFromBytes(bytes);
+        _cache[url] = palette;
+        return palette;
+      } catch (_) {
+        return ArtworkPalette.fallback;
+      }
+    }
 
     final client = _clientFactory() ?? http.Client();
     try {

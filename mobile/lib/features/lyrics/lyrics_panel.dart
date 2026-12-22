@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/providers.dart';
 import '../../core/api/music_api_client.dart';
+import '../../core/api/music_backend.dart';
 import '../../core/artwork/artwork_color_extractor.dart';
 import '../../core/models/music_models.dart';
 import '../../core/theme/songnest_theme.dart';
@@ -149,7 +150,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel>
         setState(() => _status = LyricsViewStatus.missing);
       } else {
         setState(() {
-          _errorMsg = msg;
+          _errorMsg = friendlyNetworkError(e);
           _status = LyricsViewStatus.error;
         });
       }

@@ -1,6 +1,5 @@
 import 'dart:ui';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -10,6 +9,7 @@ import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/marquee.dart';
 import '../../shared/widgets/seek_bar.dart';
+import '../../shared/widgets/song_artwork.dart';
 import '../player/player_controller.dart';
 import 'lyrics_panel.dart';
 
@@ -50,8 +50,8 @@ class FullScreenLyricsScreen extends ConsumerWidget {
                       imageFilter: ImageFilter.blur(sigmaX: 54, sigmaY: 54),
                       child: Opacity(
                         opacity: 0.28,
-                        child: CachedNetworkImage(
-                          imageUrl: track.coverUrl,
+                        child: SongArtworkImage(
+                          url: track.coverUrl,
                           fit: BoxFit.cover,
                         ),
                       ),

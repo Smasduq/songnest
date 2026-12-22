@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../app/toast_controller.dart';
 import '../../core/api/music_api_client.dart';
+import '../../core/api/music_backend.dart';
 import '../../core/models/music_models.dart';
 import '../../core/storage/prefs_store.dart';
 import '../library/music_data_controller.dart';
@@ -497,7 +498,10 @@ class PlayerController extends Notifier<PlayerState> {
         nextIndex = 0;
       }
       final total = nextQ.length + state.library.length;
-      final errMsg = e.toString();
+      final customUrl = ref.read(backendModeProvider) == BackendMode.customServer
+          ? ref.read(prefsStoreProvider).getMusicServerUrl()
+          : null;
+      final errMsg = friendlyNetworkError(e, customServerUrl: customUrl);
       state = state.copyWith(
         queue: nextQ,
         transientIds: state.transientIds.where((id) => id != pid).toList(),

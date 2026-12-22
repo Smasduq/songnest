@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -6,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/models/music_models.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/song_artwork.dart';
 import '../player/player_controller.dart';
 
 /// Up-next queue split into explicitly queued rows (grip-handle reorder +
@@ -157,26 +157,12 @@ class _QueueRow extends StatelessWidget {
                 )
               else
                 const SizedBox(width: 28),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: song.coverUrl.isNotEmpty
-                    ? CachedNetworkImage(
-                        imageUrl: song.coverUrl,
-                        width: 44,
-                        height: 44,
-                        fit: BoxFit.cover,
-                      )
-                    : Container(
-                        width: 44,
-                        height: 44,
-                        color: c.muted,
-                        alignment: Alignment.center,
-                        child: Icon(
-                          LucideIcons.music,
-                          size: 16,
-                          color: c.mutedForeground,
-                        ),
-                      ),
+              SongArtwork(
+                url: song.coverUrl,
+                width: 44,
+                height: 44,
+                borderRadius: 10,
+                iconSize: 16,
               ),
               const SizedBox(width: 10),
               Expanded(

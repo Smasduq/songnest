@@ -31,7 +31,6 @@ class SettingsSheet extends ConsumerStatefulWidget {
 }
 
 class _SettingsSheetState extends ConsumerState<SettingsSheet> {
-  bool _showConnection = false;
   late final TextEditingController _musicUrlCtrl;
 
   @override
@@ -82,6 +81,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final themeMode = ref.watch(themeModeProvider);
+    final backendMode = ref.watch(backendModeProvider);
     final topPad = MediaQuery.paddingOf(context).top;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
 
@@ -203,21 +203,76 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                   label: 'Join our WhatsApp community',
                   onTap: _openWhatsApp,
                 ),
-                const SizedBox(height: 20),
-                _SettingsTile(
-                  icon: LucideIcons.server,
-                  label: 'Server connection (Advanced)',
-                  trailing: Icon(
-                    _showConnection
-                        ? LucideIcons.chevronUp
-                        : LucideIcons.chevronDown,
-                    size: 16,
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    Icon(
+                      LucideIcons.cpu,
+                      size: 14,
+                      color: c.mutedForeground,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'MUSIC ENGINE',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 2.2,
+                        color: c.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: c.subtleFill,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      _ThemeOption(
+                        label: 'On-Device',
+                        icon: LucideIcons.smartphone,
+                        selected: backendMode == BackendMode.standalone,
+                        onTap: () {
+                          ref
+                              .read(backendModeProvider.notifier)
+                              .setMode(BackendMode.standalone);
+                          ref
+                              .read(toastProvider.notifier)
+                              .show('Switched to On-Device engine');
+                        },
+                      ),
+                      _ThemeOption(
+                        label: 'Custom Server',
+                        icon: LucideIcons.server,
+                        selected: backendMode == BackendMode.customServer,
+                        onTap: () {
+                          ref
+                              .read(backendModeProvider.notifier)
+                              .setMode(BackendMode.customServer);
+                          ref
+                              .read(toastProvider.notifier)
+                              .show('Switched to Custom Server mode');
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  backendMode == BackendMode.standalone
+                      ? 'Runs directly on your phone — streams, downloads, and synced lyrics work with no PC or external server.'
+                      : 'Connects to a Songnest server (songnest serve) running on your local network.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
                     color: c.mutedForeground,
                   ),
-                  onTap: () =>
-                      setState(() => _showConnection = !_showConnection),
                 ),
-                if (_showConnection) ...[
+                if (backendMode == BackendMode.customServer) ...[
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(16),
@@ -245,7 +300,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                           keyboardType: TextInputType.url,
                           style: TextStyle(fontSize: 14, color: c.foreground),
                           decoration: const InputDecoration(
-                            hintText: 'http://127.0.0.1:8787',
+                            hintText: 'http://192.168.1.10:8787',
                             contentPadding: EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 12,
@@ -366,13 +421,11 @@ class _SettingsTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.trailing,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -399,7 +452,6 @@ class _SettingsTile extends StatelessWidget {
                   ),
                 ),
               ),
-              ?trailing,
             ],
           ),
         ),

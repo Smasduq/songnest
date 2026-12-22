@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api/music_api_client.dart';
+import '../core/api/music_backend.dart';
 import '../core/artwork/artwork_color_extractor.dart';
+import '../core/local/local_music_backend.dart';
 import '../core/models/music_models.dart';
 import '../core/native/native_backend_channel.dart';
 import '../core/storage/prefs_store.dart';
@@ -15,7 +17,35 @@ final prefsStoreProvider = Provider<PrefsStore>(
   (ref) => throw UnimplementedError('prefsStoreProvider must be overridden'),
 );
 
-final musicApiProvider = Provider<MusicApiClient>((ref) {
+class BackendModeController extends Notifier<BackendMode> {
+  @override
+  BackendMode build() => ref.watch(prefsStoreProvider).getBackendMode();
+
+  Future<void> setMode(BackendMode mode) async {
+    if (state == mode) return;
+    state = mode;
+    await ref.read(prefsStoreProvider).setBackendMode(mode);
+    unawaited(ref.read(serverHealthProvider.notifier).boot());
+  }
+}
+
+final backendModeProvider =
+    NotifierProvider<BackendModeController, BackendMode>(
+  BackendModeController.new,
+);
+
+final localMusicBackendProvider = Provider<LocalMusicBackend>(
+  (ref) => LocalMusicBackend(),
+);
+
+/// Active music backend: defaults to the standalone on-device Dart engine so
+/// the Android app works immediately with zero PC/server setup, and switches
+/// to `MusicApiClient` when the user opts into Custom Server mode in Settings.
+final musicApiProvider = Provider<MusicBackend>((ref) {
+  final mode = ref.watch(backendModeProvider);
+  if (mode == BackendMode.standalone) {
+    return ref.watch(localMusicBackendProvider);
+  }
   final prefs = ref.watch(prefsStoreProvider);
   return MusicApiClient(baseUrlProvider: prefs.getMusicServerUrl);
 });
@@ -78,9 +108,11 @@ class ServerBootState {
   }
 }
 
-/// Bootstraps connection to the on-device (or LAN) music server using the
-/// exact exponential backoff from `web/src/App.tsx`:
-/// 1s, 2s, 4s, then 8s up to 9 retries (~1 min) for slower 32-bit phones.
+/// Checks backend readiness.
+/// - In Standalone mode: opens local SQLite and reports online immediately
+///   (no localhost socket probe, no false offline screen).
+/// - In Custom Server mode: probes `/api/health` with exponential backoff and
+///   human-friendly errors (never leaking ephemeral socket ports).
 class ServerHealthController extends Notifier<ServerBootState> {
   Timer? _retryTimer;
   bool _disposed = false;
@@ -107,6 +139,10 @@ class ServerHealthController extends Notifier<ServerBootState> {
 
   Future<void> _probe(int gen, int attempt) async {
     if (_disposed || gen != _generation) return;
+    final mode = ref.read(backendModeProvider);
+    final customUrl = mode == BackendMode.customServer
+        ? ref.read(prefsStoreProvider).getMusicServerUrl()
+        : null;
     try {
       final health = await ref.read(musicApiProvider).fetchHealth();
       if (_disposed || gen != _generation) return;
@@ -121,9 +157,9 @@ class ServerHealthController extends Notifier<ServerBootState> {
         clearHealth: true,
         checking: false,
         attempts: attempt,
-        lastError: e.toString(),
+        lastError: friendlyNetworkError(e, customServerUrl: customUrl),
       );
-      if (attempt >= 9) return;
+      if (mode == BackendMode.standalone || attempt >= 5) return;
       final delayMs = math.min(1000 * (1 << attempt), 8000);
       _retryTimer = Timer(
         Duration(milliseconds: delayMs),

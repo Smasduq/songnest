@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -9,6 +8,7 @@ import '../../core/api/music_api_client.dart';
 import '../../core/models/music_models.dart';
 import '../../core/theme/songnest_theme.dart';
 import 'eq_bars.dart';
+import 'song_artwork.dart';
 
 enum DlState { idle, queued, working, done, error }
 
@@ -197,9 +197,11 @@ class _SongCardState extends State<SongCard>
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    _CoverThumb(
+                    SongArtwork(
                       url: widget.song.coverUrl,
-                      size: 44,
+                      width: 44,
+                      height: 44,
+                      borderRadius: 12,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -391,10 +393,11 @@ class _SongCardState extends State<SongCard>
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              _CoverThumb(
+                              SongArtwork(
                                 url: widget.song.coverUrl,
-                                size: 52,
-                                radius: 13,
+                                width: 52,
+                                height: 52,
+                                borderRadius: 13,
                               ),
                               if (widget.resolving)
                                 ColoredBox(
@@ -549,58 +552,6 @@ class _SongCardState extends State<SongCard>
           ),
         ),
       ],
-    );
-  }
-}
-
-class _CoverThumb extends StatelessWidget {
-  const _CoverThumb({
-    required this.url,
-    required this.size,
-    this.radius = 12,
-  });
-
-  final String url;
-  final double size;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final placeholder = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            c.foreground.withValues(alpha: 0.22),
-            c.foreground.withValues(alpha: 0.06),
-          ],
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        LucideIcons.music,
-        size: size * 0.4,
-        color: c.mutedForeground.withValues(alpha: 0.7),
-      ),
-    );
-
-    if (url.trim().isEmpty) return placeholder;
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: CachedNetworkImage(
-        imageUrl: url,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        placeholder: (_, _) => placeholder,
-        errorWidget: (_, _, _) => placeholder,
-      ),
     );
   }
 }

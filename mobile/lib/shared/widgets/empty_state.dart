@@ -30,10 +30,10 @@ class EmptyState extends StatelessWidget {
     final iconSize = hero ? 28.0 : 20.0;
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.symmetric(
           horizontal: 24,
-          vertical: hero ? 48 : 32,
+          vertical: hero ? 32 : 24,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -86,7 +86,8 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-/// Offline / unreachable server state mirroring `OfflineState` in `empty-state.tsx`.
+/// Offline / unreachable state with friendly copy and optional secondary action
+/// (e.g. jump to offline Library or switch back to On-Device mode).
 class OfflineState extends StatelessWidget {
   const OfflineState({
     super.key,
@@ -94,20 +95,24 @@ class OfflineState extends StatelessWidget {
     this.body,
     this.detail,
     required this.onRetry,
+    this.secondaryLabel,
+    this.onSecondary,
   });
 
   final String? title;
   final String? body;
   final String? detail;
   final VoidCallback onRetry;
+  final String? secondaryLabel;
+  final VoidCallback? onSecondary;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     return EmptyState(
       icon: LucideIcons.wifiOff,
-      title: title ?? 'Bro, you are offline',
-      body: body ?? 'Check your connection and try again.',
+      title: title ?? "You're offline",
+      body: body ?? 'Check your internet connection and try again.',
       action: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -118,26 +123,52 @@ class OfflineState extends StatelessWidget {
                 detail!,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 12,
-                  color: c.mutedForeground.withValues(alpha: 0.8),
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: c.mutedForeground.withValues(alpha: 0.85),
                 ),
               ),
             ),
             const SizedBox(height: 14),
           ],
-          FilledButton.icon(
-            onPressed: onRetry,
-            style: FilledButton.styleFrom(
-              backgroundColor: c.primary,
-              foregroundColor: c.primaryForeground,
-              shape: const StadiumBorder(),
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-            ),
-            icon: const Icon(LucideIcons.refreshCw, size: 16),
-            label: const Text(
-              'Retry',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            alignment: WrapAlignment.center,
+            children: [
+              FilledButton.icon(
+                onPressed: onRetry,
+                style: FilledButton.styleFrom(
+                  backgroundColor: c.primary,
+                  foregroundColor: c.primaryForeground,
+                  shape: const StadiumBorder(),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                ),
+                icon: const Icon(LucideIcons.refreshCw, size: 16),
+                label: const Text(
+                  'Retry',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              if (secondaryLabel != null && onSecondary != null)
+                OutlinedButton(
+                  onPressed: onSecondary,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: c.foreground,
+                    side: BorderSide(color: c.border.withValues(alpha: 0.65)),
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 12,
+                    ),
+                  ),
+                  child: Text(
+                    secondaryLabel!,
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                ),
+            ],
           ),
         ],
       ),

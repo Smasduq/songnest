@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../app/navigation_controller.dart';
 import '../../app/providers.dart';
 import '../../core/models/music_models.dart';
+import '../../core/storage/prefs_store.dart';
+import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/skeleton_card.dart';
 import '../../shared/widgets/song_card.dart';
@@ -35,8 +38,10 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.colors;
     final data = ref.watch(musicDataProvider);
     final health = ref.watch(serverHealthProvider);
+    final mode = ref.watch(backendModeProvider);
     final dlMap = ref.watch(downloadQueueProvider);
     final ctrl = ref.read(musicDataProvider.notifier);
 
@@ -54,15 +59,31 @@ class HomeScreen extends ConsumerWidget {
     }
 
     if (data.suggestions.isEmpty) {
-      if (data.loadError != null || !health.isOnline) {
+      final errDetail =
+          data.suggestionsError ?? data.loadError ?? health.lastError;
+      if (errDetail != null || !health.isOnline) {
+        final isCustom = mode == BackendMode.customServer;
         return Padding(
           padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
           child: OfflineState(
-            detail: data.loadError ?? health.lastError,
+            title: isCustom ? "Can't reach custom server" : "You're offline",
+            body: isCustom
+                ? 'Your configured server is not responding.'
+                : 'Connect to the internet to browse trending tracks, or listen to your downloaded library.',
+            detail: errDetail,
             onRetry: () {
               ref.read(serverHealthProvider.notifier).boot();
               ctrl.loadAll();
             },
+            secondaryLabel:
+                isCustom ? 'Switch to On-Device' : 'Open Your Library',
+            onSecondary: isCustom
+                ? () => ref
+                    .read(backendModeProvider.notifier)
+                    .setMode(BackendMode.standalone)
+                : () => ref.read(navigationProvider.notifier).go(
+                      AppPage.library,
+                    ),
           ),
         );
       }
@@ -72,7 +93,7 @@ class HomeScreen extends ConsumerWidget {
           icon: LucideIcons.disc3,
           variant: EmptyStateVariant.inline,
           title: 'Nothing suggested yet',
-          body: 'New picks appear here once the server responds.',
+          body: 'Pull down to refresh trending picks.',
         ),
       );
     }
@@ -82,10 +103,24 @@ class HomeScreen extends ConsumerWidget {
       onRefresh: ctrl.loadAll,
       child: ListView.builder(
         padding: EdgeInsets.fromLTRB(12, topInset, 12, bottomInset),
-        itemCount: data.suggestions.length + 1,
+        itemCount: data.suggestions.length + 2,
         itemBuilder: (context, index) {
           if (index == 0) return const DownloaderHealthBanner();
-          final hit = data.suggestions[index - 1];
+          if (index == 1) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
+              child: Text(
+                'TRENDING NOW',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 2.2,
+                  color: c.mutedForeground,
+                ),
+              ),
+            );
+          }
+          final hit = data.suggestions[index - 2];
           final song = hit.toSong();
           final mapKey = 'sug-dz:${hit.dz}';
           final dl = dlMap[mapKey] ?? DownloadProgressEntry.idle;

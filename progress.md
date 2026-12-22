@@ -37,3 +37,9 @@
   - **Commit**: `3741a4a`
   - **Summary**: Removed all auth, accounts, profile, and likes-sync code/routes/packages (`accounts_api_client.dart`, `account_models.dart`, `secure_token_store.dart`, `flutter_secure_storage`, `image_picker`, `connectivity_plus`).
   - **Verification**: `flutter analyze` (0 issues), `flutter test` (28/28 passed).
+- **Milestone 7 — Diagnostics Screen, Android In-Place APK Updater & Final APK Build**
+  - **Issue**: #14
+  - **PR**: https://github.com/Icedmist/songnest/pull/15
+  - **Commit**: `c5df3d2`
+  - **Summary**: Implemented `DiagnosticsScreen` (backend badge, native Rust/Python status, Check again / Update downloader, JS runtime pills, YouTube Netscape `cookies.txt` editor), `InstallerBridge.kt` + `InstallResultReceiver.kt` (`PackageInstaller.Session`, `Build.SUPPORTED_ABIS`, `ACTION_MANAGE_UNKNOWN_APP_SOURCES`), `UpdatesService` & `UpdatesScreen`, fixed conditional Chaquopy Gradle include (`chaquopy.gradle`) and `MainActivity` `WindowCompat` edge-to-edge compatibility, and updated `mobile/README.md`.
+  - **Verification**: `flutter analyze --no-pub` (0 issues), `flutter test --no-pub` (31/31 passed), `flutter build apk --debug --no-pub` (`✓ Built build/app/outputs/flutter-apk/app-debug.apk`).

@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../core/api/music_backend.dart';
 import '../../core/models/music_models.dart';
+import '../../core/storage/prefs_store.dart';
 
 class SearchState {
   const SearchState({
@@ -11,6 +13,7 @@ class SearchState {
     this.hits = const [],
     this.searching = false,
     this.searchFailed = false,
+    this.searchError,
     this.autocomplete = const [],
     this.autocompleteLoading = false,
     this.focused = false,
@@ -20,6 +23,7 @@ class SearchState {
   final List<SearchHit> hits;
   final bool searching;
   final bool searchFailed;
+  final String? searchError;
   final List<SearchHit> autocomplete;
   final bool autocompleteLoading;
   final bool focused;
@@ -34,6 +38,8 @@ class SearchState {
     List<SearchHit>? hits,
     bool? searching,
     bool? searchFailed,
+    String? searchError,
+    bool clearSearchError = false,
     List<SearchHit>? autocomplete,
     bool? autocompleteLoading,
     bool? focused,
@@ -43,6 +49,7 @@ class SearchState {
       hits: hits ?? this.hits,
       searching: searching ?? this.searching,
       searchFailed: searchFailed ?? this.searchFailed,
+      searchError: clearSearchError ? null : (searchError ?? this.searchError),
       autocomplete: autocomplete ?? this.autocomplete,
       autocompleteLoading: autocompleteLoading ?? this.autocompleteLoading,
       focused: focused ?? this.focused,
@@ -95,6 +102,7 @@ class SearchController extends Notifier<SearchState> {
       query: '',
       hits: const [],
       searchFailed: false,
+      clearSearchError: true,
       autocomplete: const [],
       autocompleteLoading: false,
     );
@@ -138,13 +146,22 @@ class SearchController extends Notifier<SearchState> {
     try {
       final hits = await ref.read(musicApiProvider).searchSongs(q);
       if (_disposed || gen != _searchGen) return;
-      state = state.copyWith(hits: hits, searching: false, searchFailed: false);
-    } catch (_) {
+      state = state.copyWith(
+        hits: hits,
+        searching: false,
+        searchFailed: false,
+        clearSearchError: true,
+      );
+    } catch (e) {
       if (_disposed || gen != _searchGen) return;
+      final customUrl = ref.read(backendModeProvider) == BackendMode.customServer
+          ? ref.read(prefsStoreProvider).getMusicServerUrl()
+          : null;
       state = state.copyWith(
         hits: const [],
         searching: false,
         searchFailed: true,
+        searchError: friendlyNetworkError(e, customServerUrl: customUrl),
       );
     }
   }

@@ -1,14 +1,15 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/providers.dart';
 import '../../core/models/music_models.dart';
+import '../../core/storage/prefs_store.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/glass_container.dart';
 import '../../shared/widgets/skeleton_card.dart';
+import '../../shared/widgets/song_artwork.dart';
 import '../../shared/widgets/song_card.dart';
 import '../home/downloader_health_banner.dart';
 import '../library/download_queue_controller.dart';
@@ -43,6 +44,7 @@ class SearchScreen extends ConsumerWidget {
     final data = ref.watch(musicDataProvider);
     final dataCtrl = ref.read(musicDataProvider.notifier);
     final health = ref.watch(serverHealthProvider);
+    final mode = ref.watch(backendModeProvider);
     final dlMap = ref.watch(downloadQueueProvider);
 
     Widget body;
@@ -57,13 +59,28 @@ class SearchScreen extends ConsumerWidget {
       );
     } else if (search.hits.isEmpty) {
       if (search.searchFailed || !health.isOnline) {
+        final isCustom = mode == BackendMode.customServer;
         body = Padding(
           padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
           child: OfflineState(
-            detail: search.query.trim().isEmpty
-                ? health.lastError
-                : 'No reply for “${search.query.trim()}”.',
-            onRetry: () => searchCtrl.runSearch(),
+            title: isCustom ? "Can't reach custom server" : "You're offline",
+            body: isCustom
+                ? 'Your configured server is not responding.'
+                : 'Check your internet connection and try searching again.',
+            detail: search.searchError ??
+                (search.query.trim().isEmpty
+                    ? health.lastError
+                    : 'No reply for “${search.query.trim()}”.'),
+            onRetry: () {
+              ref.read(serverHealthProvider.notifier).boot();
+              searchCtrl.runSearch();
+            },
+            secondaryLabel: isCustom ? 'Switch to On-Device' : null,
+            onSecondary: isCustom
+                ? () => ref
+                    .read(backendModeProvider.notifier)
+                    .setMode(BackendMode.standalone)
+                : null,
           ),
         );
       } else if (search.query.trim().isEmpty) {
@@ -199,25 +216,12 @@ class _AutocompleteDropdown extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: hit.cover.isNotEmpty
-                                ? CachedNetworkImage(
-                                    imageUrl: hit.cover,
-                                    width: 36,
-                                    height: 36,
-                                    fit: BoxFit.cover,
-                                  )
-                                : Container(
-                                    width: 36,
-                                    height: 36,
-                                    color: c.muted,
-                                    child: Icon(
-                                      LucideIcons.music,
-                                      size: 16,
-                                      color: c.mutedForeground,
-                                    ),
-                                  ),
+                          SongArtwork(
+                            url: hit.cover,
+                            width: 36,
+                            height: 36,
+                            borderRadius: 8,
+                            iconSize: 16,
                           ),
                           const SizedBox(width: 10),
                           Expanded(

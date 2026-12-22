@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../app/toast_controller.dart';
 import '../../core/api/music_api_client.dart';
+import '../../core/api/music_backend.dart';
 import '../../core/models/music_models.dart';
+import '../../core/storage/prefs_store.dart';
 import 'download_queue_controller.dart';
 
 class MusicDataState {
@@ -18,6 +20,7 @@ class MusicDataState {
     this.pendingDeleteIds = const {},
     this.loading = true,
     this.loadError,
+    this.suggestionsError,
     this.downloaderStatus,
   });
 
@@ -29,6 +32,7 @@ class MusicDataState {
   final Set<String> pendingDeleteIds;
   final bool loading;
   final String? loadError;
+  final String? suggestionsError;
   final DownloaderStatus? downloaderStatus;
 
   List<Song> get visibleLibrary =>
@@ -66,6 +70,8 @@ class MusicDataState {
     bool? loading,
     String? loadError,
     bool clearLoadError = false,
+    String? suggestionsError,
+    bool clearSuggestionsError = false,
     DownloaderStatus? downloaderStatus,
     bool clearDownloaderStatus = false,
   }) {
@@ -78,6 +84,9 @@ class MusicDataState {
       pendingDeleteIds: pendingDeleteIds ?? this.pendingDeleteIds,
       loading: loading ?? this.loading,
       loadError: clearLoadError ? null : (loadError ?? this.loadError),
+      suggestionsError: clearSuggestionsError
+          ? null
+          : (suggestionsError ?? this.suggestionsError),
       downloaderStatus: clearDownloaderStatus
           ? null
           : (downloaderStatus ?? this.downloaderStatus),
@@ -115,6 +124,18 @@ class MusicDataController extends Notifier<MusicDataState> {
     // React whenever the server transitions from offline -> online.
     ref.listen<ServerBootState>(serverHealthProvider, (prev, next) {
       if (next.isOnline && !(prev?.isOnline ?? false)) {
+        unawaited(loadAll());
+      }
+    });
+
+    // Reload whenever the user switches between On-Device and Custom Server.
+    ref.listen<BackendMode>(backendModeProvider, (prev, next) {
+      if (prev != null && prev != next) {
+        state = state.copyWith(
+          loading: true,
+          clearLoadError: true,
+          clearSuggestionsError: true,
+        );
         unawaited(loadAll());
       }
     });
@@ -183,8 +204,11 @@ class MusicDataController extends Notifier<MusicDataState> {
       );
     } catch (e) {
       if (_disposed) return;
+      final customUrl = ref.read(backendModeProvider) == BackendMode.customServer
+          ? ref.read(prefsStoreProvider).getMusicServerUrl()
+          : null;
       state = state.copyWith(
-        loadError: e.toString(),
+        loadError: friendlyNetworkError(e, customServerUrl: customUrl),
         loading: false,
       );
     }
@@ -194,10 +218,19 @@ class MusicDataController extends Notifier<MusicDataState> {
     try {
       final next = await ref.read(musicApiProvider).fetchSuggestions();
       if (_disposed) return;
-      state = state.copyWith(suggestions: next);
-    } catch (_) {
+      state = state.copyWith(
+        suggestions: next,
+        clearSuggestionsError: true,
+      );
+    } catch (e) {
       if (_disposed) return;
-      state = state.copyWith(suggestions: const []);
+      final customUrl = ref.read(backendModeProvider) == BackendMode.customServer
+          ? ref.read(prefsStoreProvider).getMusicServerUrl()
+          : null;
+      state = state.copyWith(
+        suggestions: const [],
+        suggestionsError: friendlyNetworkError(e, customServerUrl: customUrl),
+      );
     }
   }
 

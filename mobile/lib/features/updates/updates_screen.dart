@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
+import '../../core/api/music_backend.dart';
 import '../../core/native/android_installer_channel.dart';
 import '../../core/theme/songnest_theme.dart';
 import 'updates_service.dart';
@@ -133,7 +134,7 @@ class _UpdatesScreenState extends ConsumerState<UpdatesScreen>
       if (!mounted) return;
       setState(() {
         _status = _UpdateCheckStatus.failed;
-        _errorMsg = e.toString();
+        _errorMsg = friendlyNetworkError(e);
       });
     }
   }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../app/toast_controller.dart';
 import '../../core/api/music_api_client.dart';
+import '../../core/api/music_backend.dart';
 import '../../core/models/music_models.dart';
 import '../../shared/widgets/song_card.dart';
 
@@ -155,7 +156,7 @@ class DownloadQueueController
   }
 
   Future<void> _waitForDownload(
-    MusicApiClient api,
+    MusicBackend api,
     int jobId,
     int dz,
     void Function(int pct) onProgress,

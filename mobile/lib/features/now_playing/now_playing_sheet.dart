@@ -1,6 +1,5 @@
 import 'dart:ui';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -13,6 +12,7 @@ import '../../shared/widgets/burst_button.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/marquee.dart';
 import '../../shared/widgets/seek_bar.dart';
+import '../../shared/widgets/song_artwork.dart';
 import '../../shared/widgets/song_card.dart';
 import '../library/download_queue_controller.dart';
 import '../library/music_data_controller.dart';
@@ -130,8 +130,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                   sigmaX: 48,
                                   sigmaY: 48,
                                 ),
-                                child: CachedNetworkImage(
-                                  imageUrl: track.coverUrl,
+                                child: SongArtworkImage(
+                                  url: track.coverUrl,
                                   fit: BoxFit.cover,
                                   color: Colors.black.withValues(alpha: 0.25),
                                   colorBlendMode: BlendMode.darken,
@@ -272,25 +272,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                           ),
                                           child: AspectRatio(
                                             aspectRatio: 1,
-                                            child: ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(24),
-                                              child: track.coverUrl.isNotEmpty
-                                                  ? CachedNetworkImage(
-                                                      imageUrl: track.coverUrl,
-                                                      fit: BoxFit.cover,
-                                                    )
-                                                  : Container(
-                                                      color: c.muted,
-                                                      alignment:
-                                                          Alignment.center,
-                                                      child: Icon(
-                                                        LucideIcons.music,
-                                                        size: 54,
-                                                        color:
-                                                            c.mutedForeground,
-                                                      ),
-                                                    ),
+                                            child: SongArtwork(
+                                              url: track.coverUrl,
+                                              borderRadius: 24,
+                                              iconSize: 54,
                                             ),
                                           ),
                                         ),
@@ -304,24 +289,11 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                 Row(
                                   children: [
                                     if (full) ...[
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(14),
-                                        child: track.coverUrl.isNotEmpty
-                                            ? CachedNetworkImage(
-                                                imageUrl: track.coverUrl,
-                                                width: 54,
-                                                height: 54,
-                                                fit: BoxFit.cover,
-                                              )
-                                            : Container(
-                                                width: 54,
-                                                height: 54,
-                                                color: c.muted,
-                                                child: Icon(
-                                                  LucideIcons.music,
-                                                  color: c.mutedForeground,
-                                                ),
-                                              ),
+                                      SongArtwork(
+                                        url: track.coverUrl,
+                                        width: 54,
+                                        height: 54,
+                                        borderRadius: 14,
                                       ),
                                       const SizedBox(width: 12),
                                     ],

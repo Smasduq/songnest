@@ -46,6 +46,11 @@ class SavedPlayback {
   }
 }
 
+/// How the Android app fetches catalog/streams/downloads.
+/// - `standalone`: 100% on-device Dart engine (Deezer + YouTube + LRCLIB + SQLite)
+/// - `customServer`: talks to an external `songnest serve` server over HTTP/LAN
+enum BackendMode { standalone, customServer }
+
 /// Persistent preferences store mirroring local `localStorage` keys from `web/src`.
 class PrefsStore {
   PrefsStore(this._prefs);
@@ -53,6 +58,7 @@ class PrefsStore {
   final SharedPreferences _prefs;
 
   static const _themeKey = 'songnest-theme';
+  static const _backendModeKey = 'songnest-backend-mode';
   static const _serverUrlKey = 'songnest-server-url';
   static const _downloadedDzKey = 'songnest-downloaded-dz';
   static const _lastPlaybackKey = 'songnest-last-playback';
@@ -80,7 +86,21 @@ class PrefsStore {
     await _prefs.setString(_themeKey, value);
   }
 
-  // --- Music Server URL ---
+  // --- Backend Mode & Music Server URL ---
+
+  BackendMode getBackendMode() {
+    final raw = _prefs.getString(_backendModeKey);
+    return raw == 'customServer'
+        ? BackendMode.customServer
+        : BackendMode.standalone;
+  }
+
+  Future<void> setBackendMode(BackendMode mode) async {
+    await _prefs.setString(
+      _backendModeKey,
+      mode == BackendMode.customServer ? 'customServer' : 'standalone',
+    );
+  }
 
   String getMusicServerUrl() {
     final raw = _prefs.getString(_serverUrlKey);

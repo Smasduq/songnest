@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/providers.dart';
 import '../../core/models/music_models.dart';
+import '../../core/storage/prefs_store.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/skeleton_card.dart';
 import '../../shared/widgets/song_card.dart';
@@ -33,6 +34,7 @@ class LibraryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(musicDataProvider);
+    final mode = ref.watch(backendModeProvider);
     final ctrl = ref.read(musicDataProvider.notifier);
     final dlMap = ref.watch(downloadQueueProvider);
     final visible = data.visibleLibrary;
@@ -48,15 +50,23 @@ class LibraryScreen extends ConsumerWidget {
       );
     }
 
-    if (data.loadError != null && visible.isEmpty) {
+    if (mode == BackendMode.customServer &&
+        data.loadError != null &&
+        visible.isEmpty) {
       return Padding(
         padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
         child: OfflineState(
+          title: "Can't reach custom server",
+          body: 'Your configured server is not responding.',
           detail: data.loadError,
           onRetry: () {
             ref.read(serverHealthProvider.notifier).boot();
             ctrl.refreshLibrary();
           },
+          secondaryLabel: 'Switch to On-Device',
+          onSecondary: () => ref
+              .read(backendModeProvider.notifier)
+              .setMode(BackendMode.standalone),
         ),
       );
     }

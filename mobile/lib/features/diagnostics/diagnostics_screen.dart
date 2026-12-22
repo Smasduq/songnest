@@ -3,15 +3,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../app/toast_controller.dart';
+import '../../core/api/music_backend.dart';
 import '../../core/models/music_models.dart';
+import '../../core/storage/prefs_store.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/skeleton_card.dart';
 
 const List<String> _kRuntimeOptions = ['auto', 'deno', 'node', 'bun', 'quickjs'];
 
-/// Downloader Diagnostics screen mirroring `web/src/components/diagnostics.tsx`
-/// plus the Android embedded native backend status report.
+/// Downloader & Engine Diagnostics screen.
+/// - In Standalone (On-Device) mode: displays local engine status, SQLite
+///   storage stats, and a Clear Match Cache action.
+/// - In Custom Server mode: mirrors `web/src/components/diagnostics.tsx`
+///   with yt-dlp health, JS runtime selector, and YouTube cookies editor.
 class DiagnosticsScreen extends ConsumerStatefulWidget {
   const DiagnosticsScreen({
     super.key,
@@ -28,6 +33,7 @@ class DiagnosticsScreen extends ConsumerStatefulWidget {
 
 class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   DownloaderStatus? _status;
+  ({int tracks, int liked, int lyrics, int matches})? _localStats;
   bool _busy = false;
   String? _error;
   bool? _cookiesPresent;
@@ -47,21 +53,35 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
     super.dispose();
   }
 
+  String _sanitize(Object e) {
+    final customUrl = ref.read(backendModeProvider) == BackendMode.customServer
+        ? ref.read(prefsStoreProvider).getMusicServerUrl()
+        : null;
+    return friendlyNetworkError(e, customServerUrl: customUrl);
+  }
+
   Future<void> _refresh() async {
     try {
+      final mode = ref.read(backendModeProvider);
       final s = await ref.read(musicApiProvider).fetchDownloader();
+      ({int tracks, int liked, int lyrics, int matches})? stats;
+      if (mode == BackendMode.standalone) {
+        stats = await ref.read(localMusicBackendProvider).databaseStats();
+      }
       if (!mounted) return;
       setState(() {
         _status = s;
+        _localStats = stats;
         _error = null;
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      setState(() => _error = _sanitize(e));
     }
   }
 
   Future<void> _refreshCookies() async {
+    if (ref.read(backendModeProvider) != BackendMode.customServer) return;
     try {
       final present = await ref.read(musicApiProvider).fetchCookiesStatus();
       if (!mounted) return;
@@ -69,6 +89,21 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _cookiesPresent = null);
+    }
+  }
+
+  Future<void> _clearMatchCache() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(localMusicBackendProvider).clearMatchCache();
+      await _refresh();
+      if (!mounted) return;
+      ref.read(toastProvider.notifier).show('Cleared YouTube match cache');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = _sanitize(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -83,7 +118,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      setState(() => _error = _sanitize(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -110,7 +145,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      setState(() => _error = _sanitize(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -124,7 +159,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       setState(() => _status = next);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      setState(() => _error = _sanitize(e));
     }
   }
 
@@ -142,7 +177,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
           .show('Cookies saved — throttling should ease off');
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      setState(() => _error = _sanitize(e));
     } finally {
       if (mounted) setState(() => _cookiesBusy = false);
     }
@@ -175,7 +210,8 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final nativeStatus = ref.watch(nativeBackendStatusProvider);
+    final mode = ref.watch(backendModeProvider);
+    final isStandalone = mode == BackendMode.standalone;
 
     if (_error != null && _status == null) {
       return Padding(
@@ -183,7 +219,155 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
           top: widget.topInset,
           bottom: widget.bottomInset,
         ),
-        child: OfflineState(detail: _error, onRetry: _refresh),
+        child: OfflineState(
+          title: isStandalone ? "You're offline" : "Can't reach custom server",
+          detail: _error,
+          onRetry: _refresh,
+          secondaryLabel: isStandalone ? null : 'Switch to On-Device',
+          onSecondary: isStandalone
+              ? null
+              : () async {
+                  await ref
+                      .read(backendModeProvider.notifier)
+                      .setMode(BackendMode.standalone);
+                  await _refresh();
+                },
+        ),
+      );
+    }
+
+    if (isStandalone) {
+      return ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          widget.topInset,
+          16,
+          widget.bottomInset,
+        ),
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Engine diagnostics',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.3,
+                      color: c.foreground,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.muted,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'on-device',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: c.mutedForeground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              OutlinedButton(
+                onPressed: _busy ? null : _clearMatchCache,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: c.foreground,
+                  side: BorderSide(color: c.border.withValues(alpha: 0.6)),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(_busy ? 'Clearing…' : 'Clear match cache'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: c.border.withValues(alpha: 0.45)),
+            ),
+            child: Column(
+              children: [
+                _kvRow(context, 'Mode', 'Standalone (On-Device)'),
+                Divider(height: 1, color: c.border.withValues(alpha: 0.3)),
+                _kvRow(context, 'Health', _status?.health ?? 'ok'),
+                Divider(height: 1, color: c.border.withValues(alpha: 0.3)),
+                _kvRow(
+                  context,
+                  'Catalog & lyrics',
+                  'Deezer + LRCLIB (direct)',
+                ),
+                Divider(height: 1, color: c.border.withValues(alpha: 0.3)),
+                _kvRow(
+                  context,
+                  'Audio stream engine',
+                  'youtube_explode_dart (native)',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: c.border.withValues(alpha: 0.45)),
+            ),
+            child: Column(
+              children: [
+                _kvRow(
+                  context,
+                  'Downloaded tracks',
+                  '${_localStats?.tracks ?? 0}',
+                ),
+                Divider(height: 1, color: c.border.withValues(alpha: 0.3)),
+                _kvRow(
+                  context,
+                  'Liked songs',
+                  '${_localStats?.liked ?? 0}',
+                ),
+                Divider(height: 1, color: c.border.withValues(alpha: 0.3)),
+                _kvRow(
+                  context,
+                  'Cached lyrics',
+                  '${_localStats?.lyrics ?? 0}',
+                ),
+                Divider(height: 1, color: c.border.withValues(alpha: 0.3)),
+                _kvRow(
+                  context,
+                  'Cached track matches',
+                  '${_localStats?.matches ?? 0}',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Running in On-Device mode requires no external server, JS runtime, or YouTube cookies. Switch to Custom Server in Settings to connect to a LAN songnest serve instance.',
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.45,
+              color: c.mutedForeground,
+            ),
+          ),
+        ],
       );
     }
 
@@ -273,40 +457,6 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
         ],
 
         const SizedBox(height: 16),
-
-        // On-device Android native backend card
-        nativeStatus.when(
-          data: (native) => Container(
-            margin: const EdgeInsets.only(bottom: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            decoration: BoxDecoration(
-              color: c.card,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: c.border.withValues(alpha: 0.45)),
-            ),
-            child: Column(
-              children: [
-                _kvRow(
-                  context,
-                  'On-device Rust',
-                  native.serverStarted
-                      ? 'running (127.0.0.1:8787)'
-                      : native.embeddedAvailable
-                          ? 'bundled (not started)'
-                          : 'LAN / external server mode',
-                ),
-                Divider(height: 1, color: c.border.withValues(alpha: 0.3)),
-                _kvRow(
-                  context,
-                  'Embedded Python',
-                  native.pythonReady ? 'ready (Chaquopy)' : 'not bundled',
-                ),
-              ],
-            ),
-          ),
-          loading: () => const SizedBox.shrink(),
-          error: (_, _) => const SizedBox.shrink(),
-        ),
 
         if (_status == null) ...[
           const SkeletonCard(),

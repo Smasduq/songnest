@@ -197,7 +197,16 @@ class SongnestAudioHandler extends BaseAudioHandler
       ),
     );
     try {
-      await _player.setUrl(track.streamUrl, initialPosition: startAt);
+      if (track.streamUrl.startsWith('file://')) {
+        await _player.setFilePath(
+          track.streamUrl.substring(7),
+          initialPosition: startAt,
+        );
+      } else if (track.streamUrl.startsWith('/')) {
+        await _player.setFilePath(track.streamUrl, initialPosition: startAt);
+      } else {
+        await _player.setUrl(track.streamUrl, initialPosition: startAt);
+      }
       await _player.play();
     } catch (e) {
       _errorCtrl.add(e.toString());

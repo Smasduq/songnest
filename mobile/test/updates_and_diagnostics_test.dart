@@ -43,10 +43,12 @@ void main() {
     );
   });
 
-  testWidgets('DiagnosticsScreen displays status and saves Netscape cookies',
+  testWidgets(
+      'DiagnosticsScreen displays custom server status and saves Netscape cookies',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = PrefsStore(await SharedPreferences.getInstance());
+    await prefs.setBackendMode(BackendMode.customServer);
     String? postedCookies;
 
     await tester.pumpWidget(

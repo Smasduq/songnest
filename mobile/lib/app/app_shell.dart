@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +22,7 @@ import '../features/settings/settings_sheet.dart';
 import '../features/updates/updates_screen.dart';
 import '../shared/widgets/glass_container.dart';
 import '../shared/widgets/seek_bar.dart';
+import '../shared/widgets/song_artwork.dart';
 import 'navigation_controller.dart';
 import 'providers.dart';
 import 'toast_host.dart';
@@ -295,8 +295,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                                 ),
                                 child: Opacity(
                                   opacity: 0.42,
-                                  child: CachedNetworkImage(
-                                    imageUrl: activeTrack.coverUrl,
+                                  child: SongArtworkImage(
+                                    url: activeTrack.coverUrl,
                                     fit: BoxFit.cover,
                                   ),
                                 ),

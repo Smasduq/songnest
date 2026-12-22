@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/music_models.dart';
+import 'music_backend.dart';
 
 /// 409 from `/api/enqueue` meaning the track is already on disk — callers
 /// treat this as success, not failure.
@@ -63,7 +64,7 @@ String formatTime(num totalSeconds) {
 
 /// HTTP client for `crates/server` (local embedded `127.0.0.1:8787` or LAN URL).
 /// Always closes `http.Client` in `try-finally` when creating per-request clients.
-class MusicApiClient {
+class MusicApiClient implements MusicBackend {
   MusicApiClient({
     required this.baseUrlProvider,
     http.Client Function()? clientFactory,
@@ -84,6 +85,7 @@ class MusicApiClient {
     }
   }
 
+  @override
   Future<HealthStatus> fetchHealth() {
     return _withClient((client) async {
       final res = await client
@@ -98,6 +100,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<List<Song>> fetchLibrary() {
     return _withClient((client) async {
       final res = await client
@@ -128,6 +131,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<void> deleteTrack(int dbId) {
     return _withClient((client) async {
       final res = await client
@@ -143,6 +147,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<List<SearchHit>> searchSongs(String query) {
     return _withClient((client) async {
       final uri = Uri.parse('$baseUrl/api/search')
@@ -160,6 +165,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<List<SearchHit>> fetchAutocomplete(String query) {
     return _withClient((client) async {
       final uri = Uri.parse('$baseUrl/api/autocomplete')
@@ -177,6 +183,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<List<SearchHit>> fetchSuggestions() {
     return _withClient((client) async {
       final res = await client
@@ -194,6 +201,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<Song> resolveTrack(int dz, {bool fresh = false}) {
     return _withClient((client) async {
       final params = <String, String>{'dz': '$dz'};
@@ -240,6 +248,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<List<LikedRow>> fetchLikedRows() {
     return _withClient((client) async {
       final res = await client
@@ -257,6 +266,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<void> setLiked(Song song, bool liked) {
     final key = likeKeyFor(song);
     if (key == null) {
@@ -294,6 +304,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<({int tracksUpdated, int likesUpdated})> refreshArtists() {
     return _withClient((client) async {
       final res = await client
@@ -311,6 +322,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<int> enqueueDownload(int dz) async {
     return _withClient((client) async {
       final uri = Uri.parse('$baseUrl/api/enqueue')
@@ -342,6 +354,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<List<DownloadJob>> fetchDownloadJobs() {
     return _withClient((client) async {
       final res = await client
@@ -359,6 +372,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<LyricsResponse> fetchLyrics(Song song) {
     return _withClient((client) async {
       final params = <String, String>{
@@ -404,6 +418,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<int> setLyricOffset(String key, int offsetMs) {
     return _withClient((client) async {
       final res = await client
@@ -422,6 +437,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<DownloaderStatus> fetchDownloader() {
     return _withClient((client) async {
       final res = await client
@@ -436,6 +452,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<DownloaderStatus> postDownloaderUpdate() {
     return _withClient((client) async {
       final res = await client
@@ -450,6 +467,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<DownloaderStatus> postDownloaderRecheck() {
     return _withClient((client) async {
       final res = await client
@@ -464,6 +482,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<DownloaderStatus> postDownloaderRuntime(String setting) {
     return _withClient((client) async {
       final res = await client
@@ -482,6 +501,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<bool> fetchCookiesStatus() {
     return _withClient((client) async {
       final res = await client
@@ -496,6 +516,7 @@ class MusicApiClient {
     });
   }
 
+  @override
   Future<void> postCookies(String content) {
     return _withClient((client) async {
       final res = await client
