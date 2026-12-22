@@ -47,10 +47,13 @@ import { LibraryRow } from "@/components/library-row";
 import { PlaylistsPage } from "@/pages/playlists";
 import Loader from "@/components/ui/loader-15";
 import {
+  ArrowLeft,
   Disc3,
   Download,
+  Grid2x2,
   Heart,
   Library,
+  List,
   ListMusic,
   Loader2,
   Play,
@@ -89,9 +92,12 @@ import {
   playlistTrackToSong,
   likeKeyFor,
   resolveTrack,
+  fetchAlbumTracks,
+  searchAlbums,
   searchSongs,
   setLiked,
   waitForDownload,
+  type AlbumSearchHit,
   type DownloaderStatus,
   type Health,
   type LikedRow,
@@ -135,6 +141,29 @@ function Anim({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
+function ViewToggle({
+  view,
+  onToggle,
+}: {
+  view: "list" | "grid";
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={view === "list" ? "Switch to grid view" : "Switch to list view"}
+      className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+    >
+      {view === "list" ? (
+        <Grid2x2 className="h-5 w-5" />
+      ) : (
+        <List className="h-5 w-5" />
+      )}
+    </button>
+  );
+}
+
 /** How long a deleted song stays recoverable before the real removal runs.
  *  Long enough to notice and tap Undo, short enough that it never feels
  *  like the delete "didn't work". */
@@ -157,10 +186,30 @@ export default function App() {
     // For now, just go to the albums page and the detail will show
   }
 
+  type SongView = "list" | "grid";
+  const [songView, setSongView] = useState<SongView>(() =>
+    (localStorage.getItem("songnest:songView") as SongView) || "list"
+  );
+  function toggleSongView() {
+    setSongView((v) => {
+      const next = v === "list" ? "grid" : "list";
+      localStorage.setItem("songnest:songView", next);
+      return next;
+    });
+  }
+  const songListClass =
+    songView === "grid"
+      ? "grid grid-cols-[minmax(0,1fr)] gap-3 2xl:grid-cols-[repeat(2,minmax(0,1fr))]"
+      : "space-y-1";
+
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [albumHits, setAlbumHits] = useState<AlbumSearchHit[]>([]);
+  const [previewAlbum, setPreviewAlbum] = useState<AlbumSearchHit | null>(null);
+  const [previewTracks, setPreviewTracks] = useState<SearchHit[]>([]);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchHit[]>([]);
@@ -171,6 +220,17 @@ export default function App() {
   const [likes, setLikes] = useState<Set<string>>(new Set());
   const [likedRows, setLikedRows] = useState<LikedRow[]>([]);
   const [dl, setDl] = useState<Record<string, { state: DlState; progress: number }>>({});
+  const dlStats = useMemo(() => {
+    const active = Object.values(dl).filter(
+      (d) => d.state === "working" || d.state === "queued"
+    );
+    const count = active.length;
+    const progress =
+      count > 0
+        ? active.reduce((sum, d) => sum + d.progress, 0) / count
+        : 0;
+    return { count, progress };
+  }, [dl]);
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
   const [openPlaylist, setOpenPlaylist] = useState<Playlist | null>(null);
   const [playlistLoading, setPlaylistLoading] = useState(false);
@@ -246,13 +306,11 @@ export default function App() {
         group.songs.push(song);
       }
     }
-    // Sort groups by song count descending, then alphabetically by name
     return Array.from(groups.values())
-      .filter((g) => g.totalTracks > 0 && g.songs.length >= g.totalTracks)
+      .filter((g) => g.totalTracks > 1 && g.songs.length >= g.totalTracks)
       .sort((a, b) => {
-        if (b.songs.length !== a.songs.length) {
+        if (b.songs.length !== a.songs.length)
           return b.songs.length - a.songs.length;
-        }
         return a.name.localeCompare(b.name);
       });
   }, [library]);
@@ -698,16 +756,20 @@ export default function App() {
 
   const runSearch = useCallback(
     async (qOverride?: string) => {
-      // override: typeahead picks setQuery + search in one tap — state
-      // hasn't re-rendered yet, so search the passed text directly
       const q = (qOverride ?? query).trim();
       if (!q) return;
       setSearching(true);
       try {
-        setHits(await searchSongs(q));
+        const [songs, albums] = await Promise.all([
+          searchSongs(q),
+          searchAlbums(q).catch(() => [] as AlbumSearchHit[]),
+        ]);
+        setHits(songs);
+        setAlbumHits(albums);
         setSearchFailed(false);
       } catch {
         setHits([]);
+        setAlbumHits([]);
         setSearchFailed(true);
       } finally {
         setSearching(false);
@@ -779,6 +841,19 @@ export default function App() {
         }
       }
     })();
+  }
+
+  async function openAlbumPreview(album: AlbumSearchHit) {
+    setPreviewAlbum(album);
+    setPreviewTracks([]);
+    setPreviewLoading(true);
+    try {
+      setPreviewTracks(await fetchAlbumTracks(album.id));
+    } catch {
+      showToast("Couldn't load album tracks");
+    } finally {
+      setPreviewLoading(false);
+    }
   }
 
   /** Download a suggested album in full. The server queues every missing
@@ -1465,6 +1540,8 @@ return (
         onOpenAccount={handleOpenAccount}
         className="hidden md:flex"
         page={page}
+        downloadCount={dlStats.count}
+        downloadProgress={dlStats.progress}
       />
 
       {/* Mobile header */}
@@ -1489,6 +1566,8 @@ return (
           go("search");
         }}
         className="md:hidden"
+        downloadCount={dlStats.count}
+        downloadProgress={dlStats.progress}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -1575,19 +1654,19 @@ return (
             </div>
           )}
           {page === "search" && (
-            <section className="space-y-3 md:mx-4">
+            <section className="space-y-5 md:mx-4">
               {searching ? (
                 <div className="space-y-2 motion-reduce:animate-none" aria-hidden>
                   <div className="h-16 animate-pulse rounded-[15px] bg-muted" />
                   <div className="h-16 animate-pulse rounded-[15px] bg-muted" />
                 </div>
-              ) : hits.length === 0 ? (
+              ) : hits.length === 0 && albumHits.length === 0 ? (
                 searchFailed || health === null ? (
                   <OfflineState
                     detail={
                       query.trim() === ""
                         ? undefined
-                        : `No reply for “${query.trim()}”.`
+                        : `No reply for "${query.trim()}".`
                     }
                     onRetry={() => runSearch()}
                   />
@@ -1603,30 +1682,177 @@ return (
                     icon={SearchX}
                     variant="inline"
                     title="No results"
-                    body={`Nothing matched “${query.trim()}” — check the spelling or try another song.`}
+                    body={`Nothing matched "${query.trim()}" — check the spelling or try another song.`}
                   />
                 )
-              ) : (
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-3 2xl:grid-cols-[repeat(2,minmax(0,1fr))]">
-                  <AnimatePresence initial={false}>
-                    {hits.map((h) => {
-                      const s = hitToSong(h);
-                      const k = `hit-dz:${h.dz}`;
-                      return (
-                        <Anim key={k} id={k}>
-                          {cardFor(
-                            s,
-                            h.dz,
-                            k,
-                            () => playHit(h),
-                            false,
-                            isDownloaded(s) ? "like" : "download"
+              ) : previewAlbum !== null ? (
+                <div className="space-y-5">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewAlbum(null)}
+                      className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+                      aria-label="Back to search"
+                    >
+                      <ArrowLeft className="h-5 w-5" />
+                    </button>
+                    <span className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
+                      Album
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+                    <div className="flex h-36 w-36 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent shadow-lg sm:h-48 sm:w-48">
+                      {previewAlbum.cover !== "" ? (
+                        <img src={previewAlbum.cover} alt={previewAlbum.title} className="h-full w-full object-cover" />
+                      ) : (
+                        <Disc3 className="h-12 w-12 text-muted-foreground" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <h2 className="truncate text-2xl font-bold text-foreground sm:text-3xl">
+                        {previewAlbum.title}
+                      </h2>
+                      <p className="text-sm text-muted-foreground">
+                        {previewAlbum.artist}
+                        {previewAlbum.nb_tracks > 0 && (
+                          <> &middot; {previewAlbum.nb_tracks} {previewAlbum.nb_tracks === 1 ? "song" : "songs"}</>
+                        )}
+                      </p>
+                      <div className="flex items-center gap-2 pt-2">
+                        <button
+                          type="button"
+                          disabled={albumDl[previewAlbum.id] === "working" || previewTracks.length === 0}
+                          onClick={() => void downloadAlbum(previewAlbum)}
+                          className="flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-transform active:scale-95 disabled:opacity-40"
+                        >
+                          {albumDl[previewAlbum.id] === "working" ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
                           )}
-                        </Anim>
-                      );
-                    })}
-                  </AnimatePresence>
+                          {albumDl[previewAlbum.id] === "working" ? "Downloading..." : "Download album"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={previewTracks.length === 0}
+                          onClick={() => {
+                            if (previewTracks.length === 0) return;
+                            playHit(previewTracks[0]);
+                            for (let i = 1; i < previewTracks.length; i++) {
+                              const s = hitToSong(previewTracks[i]);
+                              store.getState().enqueue(s);
+                            }
+                            showToast(`Playing ${previewAlbum.title}`);
+                          }}
+                          className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground disabled:opacity-40"
+                          aria-label="Play album"
+                        >
+                          <Play className="h-5 w-5 fill-current" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  {previewLoading ? (
+                    <div className="space-y-2" aria-hidden>
+                      <div className="h-16 animate-pulse rounded-[15px] bg-muted" />
+                      <div className="h-16 animate-pulse rounded-[15px] bg-muted" />
+                      <div className="h-16 animate-pulse rounded-[15px] bg-muted" />
+                    </div>
+                  ) : (
+                    <div className={songListClass}>
+                      <AnimatePresence initial={false}>
+                        {previewTracks.map((h) => {
+                          const s = hitToSong(h);
+                          const k = `album-trk-dz:${h.dz}`;
+                          return (
+                            <Anim key={k} id={k}>
+                              {cardFor(
+                                s,
+                                h.dz,
+                                k,
+                                () => playHit(h),
+                                false,
+                                isDownloaded(s) ? "like" : "download"
+                              )}
+                            </Anim>
+                          );
+                        })}
+                      </AnimatePresence>
+                    </div>
+                  )}
                 </div>
+              ) : (
+                <>
+                  {albumHits.length > 0 && (
+                    <div className="space-y-3">
+                      <h2 className="text-lg font-semibold text-foreground">Albums</h2>
+                      <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+                        {albumHits.map((a) => (
+                          <button
+                            key={`album-${a.id}`}
+                            type="button"
+                            onClick={() => void openAlbumPreview(a)}
+                            className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
+                          >
+                            <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent">
+                              {a.cover !== "" ? (
+                                <img
+                                  src={a.cover}
+                                  alt=""
+                                  className="h-full w-full object-cover"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <Disc3 className="h-8 w-8 text-muted-foreground" />
+                              )}
+                              <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
+                                <Play className="h-7 w-7 fill-foreground text-foreground" />
+                              </span>
+                            </span>
+                            <span className="truncate text-sm font-semibold text-foreground">
+                              {a.title}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {a.artist}
+                            </span>
+                            {a.nb_tracks > 0 && (
+                              <span className="text-xs text-muted-foreground">
+                                {a.nb_tracks} {a.nb_tracks === 1 ? "song" : "songs"}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {hits.length > 0 && (
+                    <div className="space-y-3">
+                      {albumHits.length > 0 && (
+                        <h2 className="text-lg font-semibold text-foreground">Songs</h2>
+                      )}
+                      <div className={songListClass}>
+                        <AnimatePresence initial={false}>
+                          {hits.map((h) => {
+                            const s = hitToSong(h);
+                            const k = `hit-dz:${h.dz}`;
+                            return (
+                              <Anim key={k} id={k}>
+                                {cardFor(
+                                  s,
+                                  h.dz,
+                                  k,
+                                  () => playHit(h),
+                                  false,
+                                  isDownloaded(s) ? "like" : "download"
+                                )}
+                              </Anim>
+                            );
+                          })}
+                        </AnimatePresence>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </section>
           )}
@@ -1662,26 +1888,31 @@ return (
                   />
                 )
               ) : (
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-3 2xl:grid-cols-[repeat(2,minmax(0,1fr))]">
-                  <AnimatePresence initial={false}>
-                    {suggestions.map((h) => {
-                      const s = hitToSong(h);
-                      const k = `sug-dz:${h.dz}`;
-                      return (
-                        <Anim key={k} id={k}>
-                          {cardFor(
-                            s,
-                            h.dz,
-                            k,
-                            () => playHit(h),
-                            false,
-                            isDownloaded(s) ? "like" : "download"
-                          )}
-                        </Anim>
-                      );
-                    })}
-                  </AnimatePresence>
-                </div>
+                <>
+                  <div className="flex justify-end">
+                    <ViewToggle view={songView} onToggle={toggleSongView} />
+                  </div>
+                  <div className={songListClass}>
+                    <AnimatePresence initial={false}>
+                      {suggestions.map((h) => {
+                        const s = hitToSong(h);
+                        const k = `sug-dz:${h.dz}`;
+                        return (
+                          <Anim key={k} id={k}>
+                            {cardFor(
+                              s,
+                              h.dz,
+                              k,
+                              () => playHit(h),
+                              false,
+                              isDownloaded(s) ? "like" : "download"
+                            )}
+                          </Anim>
+                        );
+                      })}
+                    </AnimatePresence>
+                  </div>
+                </>
               )}
             </section>
           )}
@@ -1804,6 +2035,7 @@ return (
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">
                   Your Library
                 </h1>
+                <ViewToggle view={songView} onToggle={toggleSongView} />
                 <button
                   type="button"
                   onClick={() => setCreatePlaylistOpen(true)}
@@ -1834,59 +2066,150 @@ return (
               ) : (
                 <>
                   {/* Collections — each navigates to its own page */}
-                  <div className="space-y-1">
-                    {/* Liked Songs — pinned at top with gradient cover */}
-                    {likedSongs.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => go("liked")}
-                        className="group flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-foreground/[0.06]"
-                      >
-                        <span className="relative flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-gradient-to-br from-purple-600 via-blue-500 to-teal-400">
-                          <Heart className="h-5 w-5 fill-white text-white" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-foreground">
+                  {songView === "grid" ? (
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+                      {likedSongs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => go("liked")}
+                          className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
+                        >
+                          <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-purple-600 via-blue-500 to-teal-400">
+                            <Heart className="h-8 w-8 fill-white text-white" />
+                            <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
+                              <Play className="h-7 w-7 fill-foreground text-foreground" />
+                            </span>
+                          </span>
+                          <span className="truncate text-sm font-semibold text-foreground">
                             Liked Songs
                           </span>
-                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                          <span className="text-xs text-muted-foreground">
                             {likedSongs.length} {likedSongs.length === 1 ? "song" : "songs"}
                           </span>
-                        </span>
-                      </button>
-                    )}
-                    {playlists.map((p) => (
-                      <LibraryRow
-                        key={`pl-${p.id}`}
-                        cover={p.cover}
-                        title={p.name}
-                        subtitle={`Playlist · ${p.track_count} ${
-                          p.track_count === 1 ? "song" : "songs"
-                        }`}
-                        fallback={
-                          <ListMusic className="h-5 w-5 text-muted-foreground" />
-                        }
-                        onOpen={() => {
-                          go("playlists");
-                          void openPlaylistDetail(p.id);
-                        }}
-                      />
-                    ))}
-                    {albumGroups.map((a) => (
-                      <LibraryRow
-                        key={a.key}
-                        cover={a.cover}
-                        title={a.name}
-                        subtitle={`Album · ${a.artist} · ${a.songs.length} ${
-                          a.songs.length === 1 ? "song" : "songs"
-                        }`}
-                        fallback={
-                          <Disc3 className="h-5 w-5 text-muted-foreground" />
-                        }
-                        onOpen={() => onOpenAlbum(a)}
-                      />
-                    ))}
-                  </div>
+                        </button>
+                      )}
+                      {playlists.map((p) => (
+                        <button
+                          key={`pl-${p.id}`}
+                          type="button"
+                          onClick={() => {
+                            go("playlists");
+                            void openPlaylistDetail(p.id);
+                          }}
+                          className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
+                        >
+                          <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-primary/20 via-foreground/10 to-transparent">
+                            {p.cover !== "" ? (
+                              <img
+                                src={p.cover}
+                                alt=""
+                                className="h-full w-full object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <ListMusic className="h-8 w-8 text-muted-foreground" />
+                            )}
+                            <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
+                              <Play className="h-7 w-7 fill-foreground text-foreground" />
+                            </span>
+                          </span>
+                          <span className="truncate text-sm font-semibold text-foreground">
+                            {p.name}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            Playlist · {p.track_count} {p.track_count === 1 ? "song" : "songs"}
+                          </span>
+                        </button>
+                      ))}
+                      {albumGroups.map((a) => (
+                        <button
+                          key={a.key}
+                          type="button"
+                          onClick={() => onOpenAlbum(a)}
+                          className="group flex flex-col overflow-hidden rounded-2xl bg-foreground/[0.04] p-3 text-left transition-colors hover:bg-foreground/[0.08]"
+                        >
+                          <span className="relative mb-3 flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-foreground/25 via-foreground/10 to-transparent">
+                            {a.cover !== "" ? (
+                              <img
+                                src={a.cover}
+                                alt=""
+                                className="h-full w-full object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <Disc3 className="h-8 w-8 text-muted-foreground" />
+                            )}
+                            <span className="absolute inset-0 flex items-center justify-center bg-background/45 opacity-0 transition-opacity group-hover:opacity-100">
+                              <Play className="h-7 w-7 fill-foreground text-foreground" />
+                            </span>
+                          </span>
+                          <span className="truncate text-sm font-semibold text-foreground">
+                            {a.name}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {a.artist}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {a.songs.length} {a.songs.length === 1 ? "song" : "songs"}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      {/* Liked Songs — pinned at top with gradient cover */}
+                      {likedSongs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => go("liked")}
+                          className="group flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-foreground/[0.06]"
+                        >
+                          <span className="relative flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-md bg-gradient-to-br from-purple-600 via-blue-500 to-teal-400">
+                            <Heart className="h-5 w-5 fill-white text-white" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-foreground">
+                              Liked Songs
+                            </span>
+                            <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                              {likedSongs.length} {likedSongs.length === 1 ? "song" : "songs"}
+                            </span>
+                          </span>
+                        </button>
+                      )}
+                      {playlists.map((p) => (
+                        <LibraryRow
+                          key={`pl-${p.id}`}
+                          cover={p.cover}
+                          title={p.name}
+                          subtitle={`Playlist · ${p.track_count} ${
+                            p.track_count === 1 ? "song" : "songs"
+                          }`}
+                          fallback={
+                            <ListMusic className="h-5 w-5 text-muted-foreground" />
+                          }
+                          onOpen={() => {
+                            go("playlists");
+                            void openPlaylistDetail(p.id);
+                          }}
+                        />
+                      ))}
+                      {albumGroups.map((a) => (
+                        <LibraryRow
+                          key={a.key}
+                          cover={a.cover}
+                          title={a.name}
+                          subtitle={`Album · ${a.artist} · ${a.songs.length} ${
+                            a.songs.length === 1 ? "song" : "songs"
+                          }`}
+                          fallback={
+                            <Disc3 className="h-5 w-5 text-muted-foreground" />
+                          }
+                          onOpen={() => onOpenAlbum(a)}
+                        />
+                      ))}
+                    </div>
+                  )}
 
                   {/* Downloaded songs — inline on the library page */}
                   {visibleLibrary.length > 0 && (
@@ -1898,6 +2221,7 @@ return (
                             {visibleLibrary.length}
                           </span>
                         </h2>
+                        <ViewToggle view={songView} onToggle={toggleSongView} />
                         <button
                           type="button"
                           onClick={() => {
@@ -1929,7 +2253,7 @@ return (
                           Play
                         </button>
                       </div>
-                      <div className="space-y-1">
+                      <div className={songListClass}>
                         <AnimatePresence initial={false}>
                           {visibleLibrary.map((t) => (
                             <Anim key={`lib-${t.id}`} id={`lib-${t.id}`}>
@@ -1966,7 +2290,6 @@ return (
               </div>
               <p className="text-sm text-muted-foreground">
                 {albumGroups.length} {albumGroups.length === 1 ? "album" : "albums"}
-                downloaded in full
               </p>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
                 {albumGroups.map((a) => (
@@ -2029,6 +2352,7 @@ return (
                         {likedSongs.length === 1 ? "song" : "songs"}
                       </p>
                     </div>
+                    <ViewToggle view={songView} onToggle={toggleSongView} />
                     <button
                       type="button"
                       onClick={() => {
@@ -2060,7 +2384,7 @@ return (
                       Play
                     </button>
                   </div>
-                  <div className="space-y-1">
+                  <div className={songListClass}>
                     <AnimatePresence initial={false}>
                       {likedSongs.map((t) => {
                         const k = `liked-${t.id}`;
@@ -2146,6 +2470,8 @@ return (
                 }
                 songFor={playlistTrackToSong}
                 activeId={activeTrack?.id}
+                songView={songView}
+                onToggleView={toggleSongView}
                 renderSong={(song, mapKey, active) =>
                   cardFor(
                     song,

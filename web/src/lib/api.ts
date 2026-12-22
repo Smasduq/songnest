@@ -123,6 +123,26 @@ export async function searchSongs(q: string): Promise<SearchHit[]> {
   return (await r.json()) as SearchHit[];
 }
 
+export interface AlbumSearchHit {
+  id: number;
+  title: string;
+  artist: string;
+  cover: string;
+  nb_tracks: number;
+}
+
+export async function searchAlbums(q: string): Promise<AlbumSearchHit[]> {
+  const r = await fetch(`${apiBase()}/api/search-albums?q=${encodeURIComponent(q)}`);
+  if (!r.ok) throw new Error(`search-albums: ${r.status}`);
+  return (await r.json()) as AlbumSearchHit[];
+}
+
+export async function fetchAlbumTracks(id: number): Promise<SearchHit[]> {
+  const r = await fetch(`${apiBase()}/api/album-tracks/${id}`);
+  if (!r.ok) throw new Error(`album-tracks: ${r.status}`);
+  return (await r.json()) as SearchHit[];
+}
+
 /** Lightweight typeahead for the search bar (cheap per keystroke).
  *  Same shape as `searchSongs` but capped to ~6 hits, no contributor
  *  enrichment. Aborts via `signal` when the user keeps typing. */

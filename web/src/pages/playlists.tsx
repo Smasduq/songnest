@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import {
   ArrowLeft,
   Clock,
+  Grid2x2,
+  List,
   ListMusic,
   Loader2,
   Minus,
@@ -29,6 +31,8 @@ interface Props {
   songFor: (t: PlaylistTrack) => Song;
   activeId?: string;
   renderSong: (song: Song, mapKey: string, active: boolean) => ReactNode;
+  songView: "list" | "grid";
+  onToggleView: () => void;
 }
 
 /** Playlist list + detail. Detail rows are rendered by the caller so the
@@ -46,6 +50,8 @@ export function PlaylistsPage({
   songFor,
   activeId,
   renderSong,
+  songView,
+  onToggleView,
 }: Props) {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -154,6 +160,18 @@ export function PlaylistsPage({
               >
                 <Shuffle className="h-5 w-5" />
               </button>
+              <button
+                type="button"
+                onClick={onToggleView}
+                aria-label={songView === "list" ? "Switch to grid view" : "Switch to list view"}
+                className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+              >
+                {songView === "list" ? (
+                  <Grid2x2 className="h-5 w-5" />
+                ) : (
+                  <List className="h-5 w-5" />
+                )}
+              </button>
               <div className="flex-1" />
               <button
                 type="button"
@@ -179,6 +197,18 @@ export function PlaylistsPage({
             title="This playlist is empty"
             body="Use ⋯ → Add to playlist on any song."
           />
+        ) : songView === "grid" ? (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 2xl:grid-cols-[repeat(2,minmax(0,1fr))]">
+            {playlist.tracks.map((t) => {
+              const song = songFor(t);
+              const isActive = song.id === activeId;
+              return (
+                <div key={t.key}>
+                  {renderSong(song, `pl-${playlist.id}-${t.key}`, isActive)}
+                </div>
+              );
+            })}
+          </div>
         ) : (
           <div className="space-y-1">
             {/* Column header (desktop) */}

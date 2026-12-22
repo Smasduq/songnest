@@ -3822,6 +3822,95 @@ async fn api_search(
     .into_response()
 }
 
+/// GET /api/search-albums?q=... — Deezer album search, returns up to 6 albums.
+async fn api_search_albums(
+    State(s): State<AppState>,
+    Query(q): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let query = q.get("q").cloned().unwrap_or_default();
+    if query.trim().is_empty() {
+        return Json(Vec::<serde_json::Value>::new()).into_response();
+    }
+    let Ok(resp) = s
+        .http
+        .get("https://api.deezer.com/search/album")
+        .query(&[("q", &query), ("limit", &"6".to_string())])
+        .send()
+        .await
+    else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let Ok(body): Result<serde_json::Value, _> = resp.json().await else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let albums = body["data"].as_array().cloned().unwrap_or_default();
+    Json(
+        albums
+            .into_iter()
+            .take(6)
+            .map(|a| {
+                let cover = a["cover_big"]
+                    .as_str()
+                    .or_else(|| a["cover_medium"].as_str())
+                    .or_else(|| a["cover"].as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let artist = a["artist"]["name"].as_str().unwrap_or("").to_string();
+                serde_json::json!({
+                    "id": a["id"].as_u64().unwrap_or(0),
+                    "title": a["title"].as_str().unwrap_or(""),
+                    "artist": artist,
+                    "cover": cover,
+                    "nb_tracks": a["nb_tracks"].as_u64().unwrap_or(0),
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
+}
+
+/// GET /api/album-tracks/:id — Deezer album tracks as search-hit shapes (for preview).
+async fn api_album_tracks(
+    Path(id): Path<u64>,
+    State(s): State<AppState>,
+) -> impl IntoResponse {
+    let Ok(resp) = s
+        .http
+        .get(format!("https://api.deezer.com/album/{id}"))
+        .send()
+        .await
+    else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let Ok(body): Result<serde_json::Value, _> = resp.json().await else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let album_title = body["title"].as_str().unwrap_or("");
+    let album_cover = body["cover_big"]
+        .as_str()
+        .or_else(|| body["cover_medium"].as_str())
+        .unwrap_or("");
+    let album_artist = body["artist"]["name"].as_str().unwrap_or("");
+    let tracks = body["tracks"]["data"].as_array().cloned().unwrap_or_default();
+    Json(
+        tracks
+            .into_iter()
+            .map(|t| {
+                let artist = t["artist"]["name"].as_str().unwrap_or(album_artist);
+                serde_json::json!({
+                    "dz": t["id"].as_u64().unwrap_or(0),
+                    "title": t["title"].as_str().unwrap_or(""),
+                    "artist": artist,
+                    "album": album_title,
+                    "duration": t["duration"].as_u64().unwrap_or(0),
+                    "cover": album_cover,
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
+}
+
 /// Lightweight typeahead for the search bar: single Deezer `/search`
 /// request capped to 6 rows and no per-track contributor enrichment
 /// (unlike `/api/search`), so it's cheap enough to call per keystroke
@@ -4621,6 +4710,8 @@ async fn serve(backend: Backend, port: u16) -> anyhow::Result<()> {
         .route("/api/library", get(api_library))
         .route("/api/library/refresh-artists", post(api_refresh_artists))
         .route("/api/search", get(api_search))
+        .route("/api/search-albums", get(api_search_albums))
+        .route("/api/album-tracks/:id", get(api_album_tracks))
         .route("/api/autocomplete", get(api_autocomplete))
         .route("/api/resolve", get(api_resolve))
         .route("/api/lyrics", get(api_lyrics))
