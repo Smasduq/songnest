@@ -11,10 +11,6 @@ val enableEmbeddedPython =
     (project.findProperty("songnestEmbeddedPython")?.toString()?.toBoolean() == true) ||
         !System.getenv("SONGNEST_BUILD_PYTHON").isNullOrBlank()
 
-if (enableEmbeddedPython) {
-    apply(plugin = "com.chaquo.python")
-}
-
 android {
     namespace = "com.songnest.app"
     compileSdk = 36
@@ -47,18 +43,7 @@ kotlin {
 }
 
 if (enableEmbeddedPython) {
-    extensions.configure<com.chaquo.python.PythonExtension>("chaquopy") {
-        defaultConfig {
-            version = "3.11"
-            val songnestBuildPython = System.getenv("SONGNEST_BUILD_PYTHON")
-            if (!songnestBuildPython.isNullOrBlank()) {
-                buildPython(songnestBuildPython)
-            }
-            pip {
-                install("yt-dlp==2026.08.19")
-            }
-        }
-    }
+    apply(from = file("chaquopy.gradle"))
 }
 
 flutter {

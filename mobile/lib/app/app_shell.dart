@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/theme/songnest_theme.dart';
+import '../features/diagnostics/diagnostics_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/liked/liked_screen.dart';
@@ -19,7 +20,7 @@ import '../features/player/player_controller.dart';
 import '../features/search/search_controller.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_sheet.dart';
-import '../shared/widgets/empty_state.dart';
+import '../features/updates/updates_screen.dart';
 import '../shared/widgets/glass_container.dart';
 import '../shared/widgets/seek_bar.dart';
 import 'navigation_controller.dart';
@@ -520,26 +521,14 @@ class _AppShellState extends ConsumerState<AppShell> {
           onClose: () => ref.read(navigationProvider.notifier).back(),
         );
       case AppPage.diagnostics:
-        return Padding(
-          padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
-          child: EmptyState(
-            icon: LucideIcons.wrench,
-            variant: EmptyStateVariant.inline,
-            title: 'Downloader diagnostics',
-            body: health.isOnline
-                ? 'Backend is connected (${health.health?.backend ?? "ready"}).'
-                : 'Backend is currently offline.',
-          ),
+        return DiagnosticsScreen(
+          topInset: topInset,
+          bottomInset: bottomInset,
         );
       case AppPage.update:
-        return Padding(
-          padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
-          child: const EmptyState(
-            icon: LucideIcons.rocket,
-            variant: EmptyStateVariant.inline,
-            title: 'App updates',
-            body: 'This build: 0.4.3',
-          ),
+        return UpdatesScreen(
+          topInset: topInset,
+          bottomInset: bottomInset,
         );
     }
   }

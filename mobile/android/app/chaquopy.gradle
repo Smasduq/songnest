@@ -1,0 +1,14 @@
+apply plugin: 'com.chaquo.python'
+
+chaquopy {
+    defaultConfig {
+        version "3.11"
+        def songnestBuildPython = System.getenv("SONGNEST_BUILD_PYTHON")
+        if (songnestBuildPython != null && !songnestBuildPython.isEmpty()) {
+            buildPython(songnestBuildPython)
+        }
+        pip {
+            install "yt-dlp==2026.08.19"
+        }
+    }
+}

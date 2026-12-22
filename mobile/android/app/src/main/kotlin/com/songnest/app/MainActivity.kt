@@ -4,16 +4,17 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.enableEdgeToEdge
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
         requestNotificationPermissionIfNeeded()
         // Boot embedded Chaquopy + Rust songnest-server when bundled.
@@ -37,18 +38,24 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "com.songnest.app/backend",
-        ).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "status" -> result.success(NativeBackend.report().toMap())
-                "restart" -> {
-                    val port = call.argument<Int>("port") ?: 8787
-                    result.success(NativeBackend.ensureStarted(this, port).toMap())
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+
+        MethodChannel(messenger, "com.songnest.app/backend")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(NativeBackend.report().toMap())
+                    "restart" -> {
+                        val port = call.argument<Int>("port") ?: 8787
+                        result.success(NativeBackend.ensureStarted(this, port).toMap())
+                    }
+                    else -> result.notImplemented()
                 }
-                else -> result.notImplemented()
             }
-        }
+
+        val installerBridge = InstallerBridge(this)
+        MethodChannel(messenger, "com.songnest.app/installer")
+            .setMethodCallHandler(installerBridge)
+        EventChannel(messenger, "com.songnest.app/installer_events")
+            .setStreamHandler(installerBridge)
     }
 }
