@@ -3,8 +3,10 @@ package com.songnest.player
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -45,6 +47,7 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var permissionRequested = false
+    private var serviceStarted = false
     private val playerListener = object : androidx.media3.common.Player.Listener {
         override fun onMediaItemTransition(
             mediaItem: androidx.media3.common.MediaItem?,
@@ -147,6 +150,7 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun play(invoke: Invoke) = withController(invoke) { player ->
+        ensureServiceStarted()
         player.play()
         invoke.resolve()
     }
@@ -201,6 +205,30 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
         controller = null
         controllerFuture = null
         super.onDestroy()
+    }
+
+    /**
+     * Explicitly start the PlaybackService so it enters "started" mode
+     * (not just "bound"). On Android 12+ a bound-only service cannot
+     * call startForeground(), so Media3's auto-promotion silently fails
+     * and the system kills the process when the screen locks.
+     *
+     * Called once, right before the first play command. The app is in the
+     * foreground at that point (user just tapped play), satisfying the
+     * Android 12+ foreground-service-launch restriction.
+     */
+    private fun ensureServiceStarted() {
+        if (serviceStarted) return
+        serviceStarted = true
+        try {
+            val intent = Intent().setComponent(
+                ComponentName(activity.packageName, "com.songnest.app.PlaybackService"),
+            )
+            ContextCompat.startForegroundService(activity, intent)
+            Log.d("PlayerPlugin", "explicitly started PlaybackService")
+        } catch (e: Exception) {
+            Log.e("PlayerPlugin", "startForegroundService failed", e)
+        }
     }
 
     private fun requestNotificationPermission() {
