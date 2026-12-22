@@ -7,6 +7,7 @@ import '../../app/providers.dart';
 import '../../app/toast_controller.dart';
 import '../../core/storage/prefs_store.dart';
 import '../../core/theme/songnest_theme.dart';
+import '../../shared/widgets/playful_motion.dart';
 
 /// Songnest community invite (mirrors `web/src/components/settings-panel.tsx`).
 const String kWhatsappCommunityUrl =
@@ -81,6 +82,9 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final themeMode = ref.watch(themeModeProvider);
+    final palette = ref.watch(themePaletteProvider);
+    final dynamicAccent = ref.watch(dynamicArtworkAccentProvider);
+    final playfulMotion = ref.watch(playfulMotionProvider);
     final backendMode = ref.watch(backendModeProvider);
     final topPad = MediaQuery.paddingOf(context).top;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
@@ -178,6 +182,117 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'COLOR PALETTE',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 2.0,
+                    color: c.mutedForeground,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 76,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: SongnestPalette.values.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (context, idx) {
+                      final p = SongnestPalette.values[idx];
+                      final selected = palette == p;
+                      return BouncyTap(
+                        haptic: true,
+                        onTap: () => ref
+                            .read(themePaletteProvider.notifier)
+                            .setPalette(p),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: 96,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? c.primary.withValues(alpha: 0.14)
+                                : c.subtleFill,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: selected
+                                  ? c.primary
+                                  : c.border.withValues(alpha: 0.4),
+                              width: selected ? 1.8 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 22,
+                                    height: 22,
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          p.swatchPrimary,
+                                          p.swatchAccent,
+                                        ],
+                                      ),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: selected
+                                        ? const Icon(
+                                            LucideIcons.check,
+                                            size: 13,
+                                            color: Colors.white,
+                                          )
+                                        : null,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 7),
+                              Text(
+                                p.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: selected
+                                      ? c.foreground
+                                      : c.mutedForeground,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _SettingsSwitchTile(
+                  icon: LucideIcons.sparkles,
+                  label: 'Dynamic artwork accent',
+                  subtitle: 'Subtly tint highlights from the playing cover',
+                  value: dynamicAccent,
+                  onChanged: (v) => ref
+                      .read(dynamicArtworkAccentProvider.notifier)
+                      .setEnabled(v),
+                ),
+                const SizedBox(height: 8),
+                _SettingsSwitchTile(
+                  icon: LucideIcons.smile,
+                  label: 'Playful animations',
+                  subtitle: 'Bouncy springs, cartoon buddy & note bursts',
+                  value: playfulMotion,
+                  onChanged: (v) => ref
+                      .read(playfulMotionProvider.notifier)
+                      .setEnabled(v),
                 ),
                 const SizedBox(height: 20),
                 _SettingsTile(
@@ -411,6 +526,68 @@ class _ThemeOption extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SettingsSwitchTile extends StatelessWidget {
+  const _SettingsSwitchTile({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: c.subtleFill,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: c.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: c.foreground,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: c.mutedForeground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: value,
+            activeThumbColor: c.primaryForeground,
+            activeTrackColor: c.primary,
+            onChanged: onChanged,
+          ),
+        ],
       ),
     );
   }

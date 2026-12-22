@@ -11,6 +11,7 @@ import '../core/local/local_music_backend.dart';
 import '../core/models/music_models.dart';
 import '../core/native/native_backend_channel.dart';
 import '../core/storage/prefs_store.dart';
+import '../core/theme/songnest_theme.dart';
 
 /// Must be overridden in `ProviderScope` at startup (or in tests).
 final prefsStoreProvider = Provider<PrefsStore>(
@@ -74,6 +75,80 @@ class ThemeModeController extends Notifier<ThemeMode> {
 
 final themeModeProvider = NotifierProvider<ThemeModeController, ThemeMode>(
   ThemeModeController.new,
+);
+
+class ThemePaletteController extends Notifier<SongnestPalette> {
+  @override
+  SongnestPalette build() => ref.watch(prefsStoreProvider).getPalette();
+
+  Future<void> setPalette(SongnestPalette palette) async {
+    state = palette;
+    await ref.read(prefsStoreProvider).setPalette(palette);
+  }
+}
+
+final themePaletteProvider =
+    NotifierProvider<ThemePaletteController, SongnestPalette>(
+  ThemePaletteController.new,
+);
+
+class DynamicArtworkAccentController extends Notifier<bool> {
+  @override
+  bool build() => ref.watch(prefsStoreProvider).getDynamicArtworkAccent();
+
+  Future<void> setEnabled(bool enabled) async {
+    state = enabled;
+    await ref.read(prefsStoreProvider).setDynamicArtworkAccent(enabled);
+  }
+}
+
+final dynamicArtworkAccentProvider =
+    NotifierProvider<DynamicArtworkAccentController, bool>(
+  DynamicArtworkAccentController.new,
+);
+
+class PlayfulMotionController extends Notifier<bool> {
+  @override
+  bool build() => ref.watch(prefsStoreProvider).getPlayfulMotion();
+
+  Future<void> setEnabled(bool enabled) async {
+    state = enabled;
+    await ref.read(prefsStoreProvider).setPlayfulMotion(enabled);
+  }
+}
+
+final playfulMotionProvider = NotifierProvider<PlayfulMotionController, bool>(
+  PlayfulMotionController.new,
+);
+
+class ActiveArtworkPaletteController extends Notifier<ArtworkPalette?> {
+  int _gen = 0;
+
+  @override
+  ArtworkPalette? build() => null;
+
+  Future<void> updateForCover(String? coverUrl) async {
+    final gen = ++_gen;
+    if (coverUrl == null || coverUrl.trim().isEmpty) {
+      state = null;
+      return;
+    }
+    try {
+      final p = await ref
+          .read(artworkColorExtractorProvider)
+          .extractFromUrl(coverUrl);
+      if (gen == _gen) {
+        state = p == ArtworkPalette.fallback ? null : p;
+      }
+    } catch (_) {
+      if (gen == _gen) state = null;
+    }
+  }
+}
+
+final activeArtworkPaletteProvider =
+    NotifierProvider<ActiveArtworkPaletteController, ArtworkPalette?>(
+  ActiveArtworkPaletteController.new,
 );
 
 class ServerBootState {

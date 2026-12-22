@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/songnest_theme.dart';
+import 'playful_motion.dart';
 
 enum EmptyStateVariant { hero, inline }
 
@@ -14,6 +15,7 @@ class EmptyState extends StatelessWidget {
     required this.body,
     this.variant = EmptyStateVariant.hero,
     this.action,
+    this.buddyMood,
   });
 
   final IconData icon;
@@ -21,6 +23,7 @@ class EmptyState extends StatelessWidget {
   final String body;
   final EmptyStateVariant variant;
   final Widget? action;
+  final VinylBuddyMood? buddyMood;
 
   @override
   Widget build(BuildContext context) {
@@ -38,19 +41,26 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: badgeSize,
-              height: badgeSize,
-              decoration: BoxDecoration(
-                color: const Color(0xFF010002),
-                borderRadius: BorderRadius.circular(hero ? 20 : 14),
-                border: Border.all(
-                  color: const Color(0xFF838486).withValues(alpha: 0.4),
+            if (context.playfulMotion)
+              VinylBuddy(
+                mood: buddyMood ?? VinylBuddyMood.happy,
+                size: hero ? 86 : 64,
+              )
+            else
+              Container(
+                width: badgeSize,
+                height: badgeSize,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF010002),
+                  borderRadius: BorderRadius.circular(hero ? 20 : 14),
+                  border: Border.all(
+                    color: const Color(0xFF838486).withValues(alpha: 0.4),
+                  ),
                 ),
+                alignment: Alignment.center,
+                child:
+                    Icon(icon, size: iconSize, color: const Color(0xFFFEFEFE)),
               ),
-              alignment: Alignment.center,
-              child: Icon(icon, size: iconSize, color: const Color(0xFFFEFEFE)),
-            ),
             SizedBox(height: hero ? 18 : 12),
             Text(
               title,
@@ -111,6 +121,7 @@ class OfflineState extends StatelessWidget {
     final c = context.colors;
     return EmptyState(
       icon: LucideIcons.wifiOff,
+      buddyMood: VinylBuddyMood.offline,
       title: title ?? "You're offline",
       body: body ?? 'Check your internet connection and try again.',
       action: Column(

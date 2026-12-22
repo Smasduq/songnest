@@ -50,8 +50,10 @@ class _EqChipState extends State<EqChip> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final reduceMotion = context.reduceMotion;
-    final barColor = Colors.white.withValues(alpha: 0.92);
+    final barColor = c.primary;
+    final barAccent = c.accent;
 
     return Positioned.fill(
       child: DecoratedBox(
@@ -80,6 +82,7 @@ class _EqChipState extends State<EqChip> with SingleTickerProviderStateMixin {
                       progress: reduceMotion ? 0.5 : _controller.value,
                       barCount: widget.barCount,
                       color: barColor,
+                      accentColor: barAccent,
                       staticFull: reduceMotion,
                     ),
                   );
@@ -98,12 +101,14 @@ class _EqPainter extends CustomPainter {
     required this.progress,
     required this.barCount,
     required this.color,
+    required this.accentColor,
     required this.staticFull,
   });
 
   final double progress;
   final int barCount;
   final Color color;
+  final Color accentColor;
   final bool staticFull;
 
   static const _speeds = [1.0, 1.5, 2.0, 1.25, 1.75, 1.1, 2.2, 1.4, 1.85, 1.3];
@@ -112,7 +117,11 @@ class _EqPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = color
+      ..shader = LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        colors: [color, accentColor],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height))
       ..style = PaintingStyle.fill;
     const gap = 2.0;
     final totalGap = gap * (barCount - 1);
@@ -148,5 +157,6 @@ class _EqPainter extends CustomPainter {
   bool shouldRepaint(covariant _EqPainter old) =>
       old.progress != progress ||
       old.color != color ||
+      old.accentColor != accentColor ||
       old.staticFull != staticFull;
 }

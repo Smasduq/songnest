@@ -43,3 +43,10 @@
   - **Commit**: `c5df3d2`
   - **Summary**: Implemented `DiagnosticsScreen` (backend badge, native Rust/Python status, Check again / Update downloader, JS runtime pills, YouTube Netscape `cookies.txt` editor), `InstallerBridge.kt` + `InstallResultReceiver.kt` (`PackageInstaller.Session`, `Build.SUPPORTED_ABIS`, `ACTION_MANAGE_UNKNOWN_APP_SOURCES`), `UpdatesService` & `UpdatesScreen`, fixed conditional Chaquopy Gradle include (`chaquopy.gradle`) and `MainActivity` `WindowCompat` edge-to-edge compatibility, and updated `mobile/README.md`.
   - **Verification**: `flutter analyze --no-pub` (0 issues), `flutter test --no-pub` (31/31 passed), `flutter build apk --debug --no-pub` (`✓ Built build/app/outputs/flutter-apk/app-debug.apk`).
+
+- **Bugfix — Standalone On-Device Engine & Offline/Random-Port UX**
+  - **Issue**: #16
+  - **PR**: https://github.com/Icedmist/songnest/pull/17
+  - **Commit**: `a549ab6`
+  - **Summary**: Added a pure on-device Dart backend (`LocalMusicBackend` implementing `MusicBackend`) as the default mode (`BackendMode.standalone`) with direct Deezer API (`DeezerClient`), LRCLIB time-synced lyrics (`lrc_parser.dart`), direct InnerTube ANDROID → IOS `.m4a` audio stream resolution (`InnerTubeStreamResolver` with `youtube_explode_dart` fallback), and `sqflite` storage (`LocalMusicDatabase`) for offline downloads, likes, cached lyrics, and match cache. Added `friendlyNetworkError()` to eliminate raw `SocketException` / ephemeral port strings, upgraded `OfflineState` (scrollable with secondary Library / On-Device actions), added **Music Engine** toggle (`On-Device` vs `Custom Server`) in Settings, updated Diagnostics with live on-device SQLite stats + Clear Match Cache, and wired `SongArtwork` / `SongArtworkImage` for offline `file://` covers.
+  - **Verification**: `flutter analyze --no-pub` (0 issues), `flutter test --no-pub` (37/37 passed), live end-to-end smoke test (Deezer charts & search, LRCLIB 37 synced lines, InnerTube `.m4a` HTTP 206), and `flutter build apk --debug --no-pub` (`app-debug.apk` built cleanly).

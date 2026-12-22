@@ -41,24 +41,29 @@ void main() {
         child: const SongnestApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Home'), findsWidgets);
 
     await tester.tap(find.text('Library'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Your Library'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('SETTINGS'), findsOneWidget);
 
     await tester.tap(find.text('Dark'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
     expect(prefs.getThemeMode(), ThemeMode.dark);
 
     await tester.tap(find.byTooltip('Close settings'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('SETTINGS'), findsNothing);
   });
 }

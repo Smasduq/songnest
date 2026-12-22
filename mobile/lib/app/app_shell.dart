@@ -21,6 +21,7 @@ import '../features/search/search_screen.dart';
 import '../features/settings/settings_sheet.dart';
 import '../features/updates/updates_screen.dart';
 import '../shared/widgets/glass_container.dart';
+import '../shared/widgets/playful_motion.dart';
 import '../shared/widgets/seek_bar.dart';
 import '../shared/widgets/song_artwork.dart';
 import 'navigation_controller.dart';
@@ -542,7 +543,6 @@ class _MobileNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     const items = [
       (page: AppPage.home, label: 'Home', icon: LucideIcons.house),
       (page: AppPage.search, label: 'Search', icon: LucideIcons.search),
@@ -556,38 +556,76 @@ class _MobileNav extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           for (final item in items)
-            InkWell(
+            _NavTabItem(
+              icon: item.icon,
+              label: item.label,
+              active: current == item.page,
               onTap: () => onNavigate(item.page),
-              borderRadius: BorderRadius.circular(16),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      item.icon,
-                      size: 20,
-                      color: current == item.page
-                          ? c.foreground
-                          : c.mutedForeground,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      item.label,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: current == item.page
-                            ? c.foreground
-                            : c.mutedForeground,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _NavTabItem extends StatelessWidget {
+  const _NavTabItem({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final playful = context.playfulMotion;
+    return BouncyTap(
+      onTap: onTap,
+      haptic: true,
+      child: AnimatedContainer(
+        duration: playful
+            ? const Duration(milliseconds: 240)
+            : Duration.zero,
+        curve: Curves.easeOutBack,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: active ? c.primary.withValues(alpha: 0.16) : Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedSlide(
+              offset: active && playful
+                  ? const Offset(0, -0.12)
+                  : Offset.zero,
+              duration: playful
+                  ? const Duration(milliseconds: 260)
+                  : Duration.zero,
+              curve: Curves.elasticOut,
+              child: Icon(
+                icon,
+                size: 20,
+                color: active ? c.primary : c.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active ? c.primary : c.mutedForeground,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

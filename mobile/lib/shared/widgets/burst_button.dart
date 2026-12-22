@@ -146,20 +146,51 @@ class _BurstPainter extends CustomPainter {
       ..strokeWidth = 2.0 * (1 - t * 0.5);
     canvas.drawCircle(center, maxR * 0.35 + maxR * 0.45 * Curves.easeOut.transform(t), ringPaint);
 
-    // 12 radial particles
+    // 12 radial cartoon particles: alternating dots, 4-point stars, and musical notes
     final pPaint = Paint()
       ..color = color.withValues(alpha: (1.0 - t).clamp(0.0, 1.0))
       ..style = PaintingStyle.fill;
-    final dist = maxR * Curves.easeOutCubic.transform(t);
-    final radius = 2.6 * (1.0 - t * 0.7);
+    final stemPaint = Paint()
+      ..color = color.withValues(alpha: (1.0 - t).clamp(0.0, 1.0))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    final dist = maxR * Curves.easeOutBack.transform(t.clamp(0.0, 1.0));
+    final radius = 2.8 * (1.0 - t * 0.65);
     for (var i = 0; i < 12; i++) {
       final angle = (i / 12) * 2 * math.pi;
-      final jitter = i.isEven ? 1.0 : 0.75;
+      final jitter = i.isEven ? 1.0 : 0.78;
       final pt = Offset(
         center.dx + math.cos(angle) * dist * jitter,
         center.dy + math.sin(angle) * dist * jitter,
       );
-      canvas.drawCircle(pt, radius, pPaint);
+      if (i % 4 == 0) {
+        // Tiny bouncing musical note
+        canvas.drawOval(
+          Rect.fromCenter(center: pt, width: radius * 2.1, height: radius * 1.5),
+          pPaint,
+        );
+        final top = Offset(pt.dx + radius * 0.85, pt.dy - radius * 2.8);
+        canvas.drawLine(Offset(pt.dx + radius * 0.85, pt.dy), top, stemPaint);
+        canvas.drawLine(
+          top,
+          Offset(top.dx + radius * 1.1, top.dy + radius * 0.6),
+          stemPaint,
+        );
+      } else if (i % 4 == 2) {
+        // 4-point cartoon sparkle star
+        final s = radius * 1.65;
+        final star = Path()
+          ..moveTo(pt.dx, pt.dy - s)
+          ..quadraticBezierTo(pt.dx, pt.dy, pt.dx + s, pt.dy)
+          ..quadraticBezierTo(pt.dx, pt.dy, pt.dx, pt.dy + s)
+          ..quadraticBezierTo(pt.dx, pt.dy, pt.dx - s, pt.dy)
+          ..quadraticBezierTo(pt.dx, pt.dy, pt.dx, pt.dy - s)
+          ..close();
+        canvas.drawPath(star, pPaint);
+      } else {
+        canvas.drawCircle(pt, radius, pPaint);
+      }
     }
   }
 

@@ -81,11 +81,40 @@ class _SongnestAppState extends ConsumerState<SongnestApp>
   @override
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
+    final palette = ref.watch(themePaletteProvider);
+    final dynamicAccent = ref.watch(dynamicArtworkAccentProvider);
+    final playfulMotion = ref.watch(playfulMotionProvider);
+    final artPalette = ref.watch(activeArtworkPaletteProvider);
+
+    ref.listen<String?>(
+      playerProvider.select((s) => s.currentTrack?.coverUrl),
+      (_, nextCover) {
+        unawaited(
+          ref
+              .read(activeArtworkPaletteProvider.notifier)
+              .updateForCover(nextCover),
+        );
+      },
+    );
+
+    final dynPrimary = dynamicAccent ? artPalette?.first : null;
+    final dynSecondary = dynamicAccent ? artPalette?.second : null;
+
     return MaterialApp(
       title: 'Songnest',
       debugShowCheckedModeBanner: false,
-      theme: SongnestTheme.light(),
-      darkTheme: SongnestTheme.dark(),
+      theme: SongnestTheme.light(
+        palette: palette,
+        dynamicPrimary: dynPrimary,
+        dynamicAccent: dynSecondary,
+        playfulMotion: playfulMotion,
+      ),
+      darkTheme: SongnestTheme.dark(
+        palette: palette,
+        dynamicPrimary: dynPrimary,
+        dynamicAccent: dynSecondary,
+        playfulMotion: playfulMotion,
+      ),
       themeMode: themeMode,
       home: const AppShell(),
     );

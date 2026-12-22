@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/music_models.dart';
+import '../theme/songnest_theme.dart';
 
 /// Build-time default music server URL (overridable via `--dart-define` or Settings).
 const String kDefaultMusicServerUrl = String.fromEnvironment(
@@ -58,6 +59,9 @@ class PrefsStore {
   final SharedPreferences _prefs;
 
   static const _themeKey = 'songnest-theme';
+  static const _paletteKey = 'songnest-palette';
+  static const _dynamicArtworkKey = 'songnest-dynamic-artwork';
+  static const _playfulMotionKey = 'songnest-playful-motion';
   static const _backendModeKey = 'songnest-backend-mode';
   static const _serverUrlKey = 'songnest-server-url';
   static const _downloadedDzKey = 'songnest-downloaded-dz';
@@ -85,6 +89,22 @@ class PrefsStore {
     };
     await _prefs.setString(_themeKey, value);
   }
+
+  SongnestPalette getPalette() =>
+      SongnestPalette.fromStorage(_prefs.getString(_paletteKey));
+
+  Future<void> setPalette(SongnestPalette palette) =>
+      _prefs.setString(_paletteKey, palette.storageKey);
+
+  bool getDynamicArtworkAccent() => _prefs.getBool(_dynamicArtworkKey) ?? true;
+
+  Future<void> setDynamicArtworkAccent(bool enabled) =>
+      _prefs.setBool(_dynamicArtworkKey, enabled);
+
+  bool getPlayfulMotion() => _prefs.getBool(_playfulMotionKey) ?? true;
+
+  Future<void> setPlayfulMotion(bool enabled) =>
+      _prefs.setBool(_playfulMotionKey, enabled);
 
   // --- Backend Mode & Music Server URL ---
 
