@@ -13,7 +13,11 @@
 //!    This avoids registering `http://tauri.localhost` (which Google rejects)
 //!    as a redirect URI — only `http://localhost:<port>` is needed.
 
-use axum::{Json, extract::State, response::{Html, IntoResponse}};
+use axum::{
+    Json,
+    extract::State,
+    response::{Html, IntoResponse},
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -147,7 +151,9 @@ pub async fn callback(
     let email = password::normalize_email(&info.email);
     password::validate_email(&email).map_err(AuthError::InvalidInput)?;
 
-    Ok(Json(find_or_create_google_user(&state, &info.sub, &email).await?))
+    Ok(Json(
+        find_or_create_google_user(&state, &info.sub, &email).await?,
+    ))
 }
 
 #[derive(Debug, Deserialize)]
@@ -259,8 +265,8 @@ async fn web_callback_inner(
         .await
         .map_err(|_| "Couldn't create your account — try again.".to_owned())?;
 
-    let pair_json = serde_json::to_string(&pair)
-        .map_err(|_| "Internal error — try again.".to_owned())?;
+    let pair_json =
+        serde_json::to_string(&pair).map_err(|_| "Internal error — try again.".to_owned())?;
     Ok(Html(success_page(&return_to, &pair_json)))
 }
 
@@ -308,4 +314,3 @@ async fn find_or_create_google_user(
     .await?;
     issue_pair(state, id, email, None, None).await
 }
-

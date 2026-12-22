@@ -29,7 +29,12 @@
 //! user can sign in either way. GitHub users have `password_hash = NULL`
 //! and cannot use `/auth/login` until they set a password (not implemented).
 
-use axum::{Json, extract::State, http::StatusCode, response::{Html, IntoResponse}};
+use axum::{
+    Json,
+    extract::State,
+    http::StatusCode,
+    response::{Html, IntoResponse},
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
