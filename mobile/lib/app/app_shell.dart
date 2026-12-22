@@ -8,6 +8,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/theme/songnest_theme.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
+import '../features/discovery/album_detail_screen.dart';
+import '../features/discovery/artist_detail_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/liked/liked_screen.dart';
@@ -511,7 +513,47 @@ class _AppShellState extends ConsumerState<AppShell> {
           onAddToQueue: playerCtrl.addToQueue,
         );
       case AppPage.artistDetail:
+        final nav = ref.watch(navigationProvider);
+        if (nav.activeArtist != null) {
+          return ArtistDetailScreen(
+            artist: nav.activeArtist!,
+            topInset: topInset,
+            bottomInset: bottomInset,
+            activeTrackId: activeId,
+            playing: player.playing,
+            resolvingDz: player.resolvingDz,
+            onPlayTracks: playerCtrl.playTrackList,
+            onPlaySong: playerCtrl.playSong,
+            onAddToQueue: playerCtrl.addToQueue,
+          );
+        }
+        return HomeScreen(
+          topInset: topInset,
+          bottomInset: bottomInset,
+          activeTrackId: activeId,
+          playing: player.playing,
+          resolvingDz: player.resolvingDz,
+          onPlayHit: (hit) =>
+              unawaited(playerCtrl.playDz(hit.dz, hint: hit.toSong())),
+          onPlaySong: playerCtrl.playSong,
+          onPlayTracks: playerCtrl.playTrackList,
+          onAddToQueue: playerCtrl.addToQueue,
+        );
       case AppPage.albumDetail:
+        final nav = ref.watch(navigationProvider);
+        if (nav.activeAlbum != null) {
+          return AlbumDetailScreen(
+            album: nav.activeAlbum!,
+            topInset: topInset,
+            bottomInset: bottomInset,
+            activeTrackId: activeId,
+            playing: player.playing,
+            resolvingDz: player.resolvingDz,
+            onPlayTracks: playerCtrl.playTrackList,
+            onPlaySong: playerCtrl.playSong,
+            onAddToQueue: playerCtrl.addToQueue,
+          );
+        }
         return HomeScreen(
           topInset: topInset,
           bottomInset: bottomInset,

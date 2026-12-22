@@ -62,6 +62,8 @@ class PrefsStore {
   static const _paletteKey = 'songnest-palette';
   static const _dynamicArtworkKey = 'songnest-dynamic-artwork';
   static const _playfulMotionKey = 'songnest-playful-motion';
+  static const _autoplayRadioKey = 'songnest-autoplay-radio';
+  static const _searchHistoryKey = 'songnest-search-history';
   static const _backendModeKey = 'songnest-backend-mode';
   static const _serverUrlKey = 'songnest-server-url';
   static const _downloadedDzKey = 'songnest-downloaded-dz';
@@ -105,6 +107,32 @@ class PrefsStore {
 
   Future<void> setPlayfulMotion(bool enabled) =>
       _prefs.setBool(_playfulMotionKey, enabled);
+
+  bool getAutoplayRadio() => _prefs.getBool(_autoplayRadioKey) ?? true;
+
+  Future<void> setAutoplayRadio(bool enabled) =>
+      _prefs.setBool(_autoplayRadioKey, enabled);
+
+  List<String> getSearchHistory() =>
+      _prefs.getStringList(_searchHistoryKey) ?? const [];
+
+  Future<void> addSearchHistory(String query) async {
+    final clean = query.trim();
+    if (clean.isEmpty) return;
+    final next = [
+      clean,
+      ...getSearchHistory()
+          .where((q) => q.toLowerCase() != clean.toLowerCase()),
+    ].take(10).toList();
+    await _prefs.setStringList(_searchHistoryKey, next);
+  }
+
+  Future<void> removeSearchHistory(String query) async {
+    final next = getSearchHistory().where((q) => q != query).toList();
+    await _prefs.setStringList(_searchHistoryKey, next);
+  }
+
+  Future<void> clearSearchHistory() => _prefs.remove(_searchHistoryKey);
 
   // --- Backend Mode & Music Server URL ---
 

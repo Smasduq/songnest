@@ -21,6 +21,7 @@ abstract class AudioEngine {
   Duration get position;
   Duration get duration;
   bool get isPlaying;
+  int? get androidAudioSessionId;
 
   Future<void> loadAndPlay(Song track, {Duration startAt = Duration.zero});
   Future<void> play();
@@ -181,6 +182,9 @@ class SongnestAudioHandler extends BaseAudioHandler
   bool get isPlaying => _lastPlaying;
 
   @override
+  int? get androidAudioSessionId => _player.androidAudioSessionId;
+
+  @override
   Future<void> loadAndPlay(
     Song track, {
     Duration startAt = Duration.zero,
@@ -298,6 +302,9 @@ class FakeAudioEngine implements AudioEngine {
   Duration get duration => _duration;
   @override
   bool get isPlaying => _playing;
+
+  @override
+  int? get androidAudioSessionId => null;
 
   void emitCompleted() => _completedCtrl.add(null);
   void emitSkipNext() => _skipNextCtrl.add(null);

@@ -5,9 +5,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../../app/toast_controller.dart';
+import '../../core/local/storage_manager.dart';
 import '../../core/storage/prefs_store.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/playful_motion.dart';
+import '../player/player_controller.dart';
 
 /// Songnest community invite (mirrors `web/src/components/settings-panel.tsx`).
 const String kWhatsappCommunityUrl =
@@ -33,12 +35,40 @@ class SettingsSheet extends ConsumerStatefulWidget {
 
 class _SettingsSheetState extends ConsumerState<SettingsSheet> {
   late final TextEditingController _musicUrlCtrl;
+  StorageBreakdown? _storage;
+  bool _clearingCache = false;
 
   @override
   void initState() {
     super.initState();
     final prefs = ref.read(prefsStoreProvider);
     _musicUrlCtrl = TextEditingController(text: prefs.getMusicServerUrl());
+    _loadStorage();
+  }
+
+  Future<void> _loadStorage() async {
+    try {
+      final s = await ref.read(storageManagerProvider).inspect();
+      if (mounted) setState(() => _storage = s);
+    } catch (_) {
+      // Safe fallback in unit tests without path_provider platform channel.
+    }
+  }
+
+  Future<void> _clearCache() async {
+    setState(() => _clearingCache = true);
+    try {
+      final freed = await ref.read(storageManagerProvider).clearTemporaryCache();
+      await _loadStorage();
+      if (!mounted) return;
+      ref.read(toastProvider.notifier).show(
+            freed > 0
+                ? 'Freed ${StorageManager.formatSize(freed)} of image cache'
+                : 'Cache is already clean',
+          );
+    } finally {
+      if (mounted) setState(() => _clearingCache = false);
+    }
   }
 
   @override
@@ -85,6 +115,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
     final palette = ref.watch(themePaletteProvider);
     final dynamicAccent = ref.watch(dynamicArtworkAccentProvider);
     final playfulMotion = ref.watch(playfulMotionProvider);
+    final autoplayRadio = ref.watch(autoplayRadioProvider);
     final backendMode = ref.watch(backendModeProvider);
     final topPad = MediaQuery.paddingOf(context).top;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
@@ -294,6 +325,99 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                       .read(playfulMotionProvider.notifier)
                       .setEnabled(v),
                 ),
+                const SizedBox(height: 8),
+                _SettingsSwitchTile(
+                  icon: LucideIcons.radio,
+                  label: 'Smart autoplay radio',
+                  subtitle: 'Keep playing similar songs when queue ends',
+                  value: autoplayRadio,
+                  onChanged: (v) => ref
+                      .read(autoplayRadioProvider.notifier)
+                      .setEnabled(v),
+                ),
+                const SizedBox(height: 16),
+                _SettingsTile(
+                  icon: LucideIcons.slidersHorizontal,
+                  label: 'System Equalizer & Bass Boost',
+                  onTap: () =>
+                      ref.read(playerProvider.notifier).openSystemEqualizer(),
+                ),
+                if (_storage != null) ...[
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.hardDrive,
+                        size: 14,
+                        color: c.mutedForeground,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'STORAGE',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 2.2,
+                          color: c.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: c.subtleFill,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Column(
+                      children: [
+                        _StorageRow(
+                          label:
+                              'Offline audio (${_storage!.audioCount} files)',
+                          value:
+                              StorageManager.formatSize(_storage!.audioBytes),
+                        ),
+                        const SizedBox(height: 6),
+                        _StorageRow(
+                          label: 'Saved covers & database',
+                          value: StorageManager.formatSize(
+                            _storage!.coverBytes + _storage!.databaseBytes,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _StorageRow(
+                          label: 'Temporary image cache',
+                          value:
+                              StorageManager.formatSize(_storage!.cacheBytes),
+                        ),
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: OutlinedButton(
+                            onPressed: _clearingCache ? null : _clearCache,
+                            style: OutlinedButton.styleFrom(
+                              shape: const StadiumBorder(),
+                              side: BorderSide(
+                                color: c.border.withValues(alpha: 0.7),
+                              ),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            child: Text(
+                              _clearingCache
+                                  ? 'Clearing…'
+                                  : 'Clear image cache',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: c.foreground,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 _SettingsTile(
                   icon: LucideIcons.wrench,
@@ -589,6 +713,32 @@ class _SettingsSwitchTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _StorageRow extends StatelessWidget {
+  const _StorageRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: TextStyle(fontSize: 13, color: c.mutedForeground)),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: c.foreground,
+          ),
+        ),
+      ],
     );
   }
 }

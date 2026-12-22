@@ -1,7 +1,9 @@
 package com.songnest.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.audiofx.AudioEffect
 import android.os.Build
 import android.os.Bundle
 import androidx.core.app.ActivityCompat
@@ -57,5 +59,28 @@ class MainActivity : AudioServiceActivity() {
             .setMethodCallHandler(installerBridge)
         EventChannel(messenger, "com.songnest.app/installer_events")
             .setStreamHandler(installerBridge)
+
+        MethodChannel(messenger, "com.songnest.app/equalizer")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "open" -> {
+                        val sessionId = call.argument<Int>("sessionId") ?: 0
+                        val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                            if (sessionId > 0) {
+                                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+                            }
+                            putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                            putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                        }
+                        if (intent.resolveActivity(packageManager) != null) {
+                            startActivityForResult(intent, 7642)
+                            result.success(true)
+                        } else {
+                            result.success(false)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 }

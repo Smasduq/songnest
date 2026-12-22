@@ -41,6 +41,102 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
   bool _showQueue = false;
   double _artDragX = 0;
 
+  void _showSleepTimerSheet(BuildContext context) {
+    final c = context.colors;
+    final player = ref.read(playerProvider);
+    final playerCtrl = ref.read(playerProvider.notifier);
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: c.muted,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Sleep timer',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: c.foreground,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                for (final mins in [15, 30, 45, 60])
+                  ListTile(
+                    dense: true,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    leading: Icon(LucideIcons.timer, size: 18, color: c.primary),
+                    title: Text(
+                      '$mins minutes',
+                      style: TextStyle(color: c.foreground),
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      playerCtrl.setSleepTimer(Duration(minutes: mins));
+                    },
+                  ),
+                ListTile(
+                  dense: true,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: Icon(LucideIcons.disc3, size: 18, color: c.primary),
+                  title: Text(
+                    'End of current track',
+                    style: TextStyle(color: c.foreground),
+                  ),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    playerCtrl.setSleepTimerEndOfTrack();
+                  },
+                ),
+                if (player.hasSleepTimer)
+                  ListTile(
+                    dense: true,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    leading: Icon(
+                      LucideIcons.timerOff,
+                      size: 18,
+                      color: c.destructive,
+                    ),
+                    title: Text(
+                      'Turn off timer',
+                      style: TextStyle(color: c.destructive),
+                    ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      playerCtrl.cancelSleepTimer();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _handleHeaderVerticalDrag(DragEndDetails details) {
     final nav = ref.read(navigationProvider);
     final navCtrl = ref.read(navigationProvider.notifier);
@@ -521,44 +617,82 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
                                 if (!full) ...[
                                   const SizedBox(height: 10),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
+                                  Wrap(
+                                    alignment: WrapAlignment.center,
+                                    spacing: 4,
+                                    runSpacing: 2,
                                     children: [
                                       TextButton.icon(
                                         onPressed: () => setState(
                                             () => _showQueue = !_showQueue),
                                         icon: Icon(
                                           LucideIcons.listMusic,
-                                          size: 16,
+                                          size: 15,
                                           color: c.mutedForeground,
                                         ),
                                         label: Text(
                                           'QUEUE (${player.queuedCount})',
                                           style: TextStyle(
-                                            fontSize: 11.5,
+                                            fontSize: 11,
                                             fontWeight: FontWeight.w600,
-                                            letterSpacing: 2.0,
+                                            letterSpacing: 1.8,
                                             color: c.mutedForeground,
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
                                       TextButton.icon(
                                         onPressed:
                                             navCtrl.openFullScreenLyrics,
                                         icon: Icon(
                                           LucideIcons.micVocal,
-                                          size: 16,
+                                          size: 15,
                                           color: c.mutedForeground,
                                         ),
                                         label: Text(
-                                          'FULL LYRICS',
+                                          'LYRICS',
                                           style: TextStyle(
-                                            fontSize: 11.5,
+                                            fontSize: 11,
                                             fontWeight: FontWeight.w600,
-                                            letterSpacing: 2.0,
+                                            letterSpacing: 1.8,
                                             color: c.mutedForeground,
                                           ),
+                                        ),
+                                      ),
+                                      TextButton.icon(
+                                        onPressed: () =>
+                                            _showSleepTimerSheet(context),
+                                        icon: Icon(
+                                          LucideIcons.moon,
+                                          size: 15,
+                                          color: player.hasSleepTimer
+                                              ? c.primary
+                                              : c.mutedForeground,
+                                        ),
+                                        label: Text(
+                                          player.sleepTimerEndOfTrack
+                                              ? 'END TRACK'
+                                              : player.sleepTimerEndsAt != null
+                                                  ? '${player.sleepTimerEndsAt!.difference(DateTime.now()).inMinutes.clamp(1, 99)}M'
+                                                  : 'SLEEP',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            letterSpacing: 1.8,
+                                            color: player.hasSleepTimer
+                                                ? c.primary
+                                                : c.mutedForeground,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        onPressed:
+                                            playerCtrl.openSystemEqualizer,
+                                        tooltip: 'System Equalizer',
+                                        visualDensity: VisualDensity.compact,
+                                        icon: Icon(
+                                          LucideIcons.slidersHorizontal,
+                                          size: 16,
+                                          color: c.mutedForeground,
                                         ),
                                       ),
                                     ],

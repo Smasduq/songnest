@@ -69,6 +69,8 @@ class PlayerState {
     this.resolving = false,
     this.resolvingDz,
     this.error,
+    this.sleepTimerEndsAt,
+    this.sleepTimerEndOfTrack = false,
   });
 
   final List<Song> queue;
@@ -85,6 +87,10 @@ class PlayerState {
   final bool resolving;
   final int? resolvingDz;
   final String? error;
+  final DateTime? sleepTimerEndsAt;
+  final bool sleepTimerEndOfTrack;
+
+  bool get hasSleepTimer => sleepTimerEndOfTrack || sleepTimerEndsAt != null;
 
   List<Song> get combined => [...queue, ...library];
 
@@ -115,6 +121,9 @@ class PlayerState {
     bool clearResolvingDz = false,
     String? error,
     bool clearError = false,
+    DateTime? sleepTimerEndsAt,
+    bool clearSleepTimer = false,
+    bool? sleepTimerEndOfTrack,
   }) {
     return PlayerState(
       queue: queue ?? this.queue,
@@ -132,6 +141,11 @@ class PlayerState {
       resolvingDz:
           clearResolvingDz ? null : (resolvingDz ?? this.resolvingDz),
       error: clearError ? null : (error ?? this.error),
+      sleepTimerEndsAt: clearSleepTimer
+          ? null
+          : (sleepTimerEndsAt ?? this.sleepTimerEndsAt),
+      sleepTimerEndOfTrack: sleepTimerEndOfTrack ??
+          (clearSleepTimer ? false : this.sleepTimerEndOfTrack),
     );
   }
 }
@@ -187,6 +201,9 @@ class PlayerController extends Notifier<PlayerState> {
   bool _restoreAttempted = false;
   DateTime _lastPersistedAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _disposed = false;
+  Timer? _sleepTimer;
+  final Set<String> _preresolvingIds = {};
+  bool _fetchingRadio = false;
 
   AudioEngine get _engine => ref.read(audioEngineProvider);
 
@@ -212,6 +229,7 @@ class PlayerController extends Notifier<PlayerState> {
       if (_disposed) return;
       ref.read(playbackTimeProvider.notifier).update(position: pos);
       persistPlaybackPosition();
+      _maybePreresolveNext(pos, engine.duration);
     }));
 
     _subs.add(engine.durationStream.listen((dur) {
@@ -221,6 +239,12 @@ class PlayerController extends Notifier<PlayerState> {
 
     _subs.add(engine.completedStream.listen((_) {
       if (_disposed) return;
+      if (state.sleepTimerEndOfTrack) {
+        cancelSleepTimer(silent: true);
+        unawaited(engine.pause());
+        ref.read(toastProvider.notifier).show('Sleep timer paused playback');
+        return;
+      }
       if (state.repeat == RepeatMode.one) {
         unawaited(engine.seek(Duration.zero));
         unawaited(engine.play());
@@ -253,6 +277,7 @@ class PlayerController extends Notifier<PlayerState> {
 
     ref.onDispose(() {
       _disposed = true;
+      _sleepTimer?.cancel();
       for (final s in _subs) {
         unawaited(s.cancel());
       }
@@ -796,6 +821,13 @@ class PlayerController extends Notifier<PlayerState> {
     }
 
     if (!manual && state.repeat == RepeatMode.off) {
+      if (cur != null &&
+          ref.read(autoplayRadioProvider) &&
+          !_fetchingRadio &&
+          ref.read(backendModeProvider) == BackendMode.standalone) {
+        unawaited(_triggerAutoplayRadio(cur));
+        return;
+      }
       unawaited(_engine.pause());
       return;
     }
@@ -969,6 +1001,117 @@ class PlayerController extends Notifier<PlayerState> {
     if (track != null && track.streamUrl.isNotEmpty) {
       state = state.copyWith(buffering: true);
       unawaited(_engine.loadAndPlay(track, startAt: _engine.position));
+    }
+  }
+
+  /// Pre-resolve the next queued track's audio stream ~15s before the current
+  /// track ends so transitions feel instantaneous.
+  void _maybePreresolveNext(Duration pos, Duration dur) {
+    if (dur.inSeconds < 20) return;
+    final remaining = dur - pos;
+    if (remaining.inSeconds > 15 || remaining.inSeconds < 1) return;
+    if (state.pendingQueueIds.isEmpty) return;
+
+    final nextId = state.pendingQueueIds.first;
+    if (_preresolvingIds.contains(nextId)) return;
+    final nextSong = state.queue.cast<Song?>().firstWhere(
+          (t) => t?.id == nextId,
+          orElse: () => null,
+        );
+    if (nextSong == null || nextSong.streamUrl.isNotEmpty) return;
+    final dz = nextSong.deezerId ?? dzOf(nextSong);
+    if (dz == null) return;
+
+    _preresolvingIds.add(nextId);
+    unawaited(
+      ref.read(musicApiProvider).resolveTrack(dz).then((full) {
+        if (!_disposed) swapQueued(nextId, full);
+      }).catchError((_) {
+        // Silent background pre-resolve failure; normal resolve will retry on play.
+      }).whenComplete(() {
+        _preresolvingIds.remove(nextId);
+      }),
+    );
+  }
+
+  /// Smart Autoplay Radio: queues related tracks when playback reaches the end.
+  Future<void> _triggerAutoplayRadio(Song seed) async {
+    _fetchingRadio = true;
+    try {
+      final hits = await ref.read(deezerClientProvider).fetchRelatedTracks(seed);
+      if (_disposed) return;
+      final existingIds = {
+        seed.id,
+        ...state.queue.map((t) => t.id),
+      };
+      final songs = hits
+          .map((h) => h.toSong())
+          .where((s) => !existingIds.contains(s.id))
+          .take(10)
+          .toList();
+      if (songs.isEmpty) {
+        await _engine.pause();
+        return;
+      }
+      ref
+          .read(toastProvider.notifier)
+          .show('Radio: playing songs similar to ${seed.artist}');
+      playTrackList(songs);
+    } catch (_) {
+      if (!_disposed) await _engine.pause();
+    } finally {
+      _fetchingRadio = false;
+    }
+  }
+
+  // --- Sleep Timer & System Equalizer ---
+
+  void setSleepTimer(Duration duration) {
+    _sleepTimer?.cancel();
+    final endsAt = DateTime.now().add(duration);
+    state = state.copyWith(
+      sleepTimerEndsAt: endsAt,
+      sleepTimerEndOfTrack: false,
+    );
+    _sleepTimer = Timer(duration, () {
+      if (_disposed) return;
+      state = state.copyWith(clearSleepTimer: true);
+      unawaited(_engine.pause());
+      ref.read(toastProvider.notifier).show('Sleep timer paused playback');
+    });
+    ref
+        .read(toastProvider.notifier)
+        .show('Sleep timer set for ${duration.inMinutes} min');
+  }
+
+  void setSleepTimerEndOfTrack() {
+    _sleepTimer?.cancel();
+    state = state.copyWith(
+      clearSleepTimer: true,
+      sleepTimerEndOfTrack: true,
+    );
+    ref
+        .read(toastProvider.notifier)
+        .show('Playback will pause after this track');
+  }
+
+  void cancelSleepTimer({bool silent = false}) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    state = state.copyWith(clearSleepTimer: true);
+    if (!silent) {
+      ref.read(toastProvider.notifier).show('Sleep timer turned off');
+    }
+  }
+
+  Future<void> openSystemEqualizer() async {
+    final ok = await ref.read(equalizerChannelProvider).openSystemEqualizer(
+          audioSessionId: _engine.androidAudioSessionId,
+        );
+    if (!ok) {
+      ref
+          .read(toastProvider.notifier)
+          .show('No system equalizer found on this device');
     }
   }
 

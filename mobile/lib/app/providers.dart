@@ -10,7 +10,9 @@ import '../core/artwork/artwork_color_extractor.dart';
 import '../core/local/deezer_client.dart';
 import '../core/local/local_database.dart';
 import '../core/local/local_music_backend.dart';
+import '../core/local/storage_manager.dart';
 import '../core/models/music_models.dart';
+import '../core/native/android_equalizer_channel.dart';
 import '../core/native/native_backend_channel.dart';
 import '../core/storage/prefs_store.dart';
 import '../core/theme/songnest_theme.dart';
@@ -132,6 +134,28 @@ class PlayfulMotionController extends Notifier<bool> {
 
 final playfulMotionProvider = NotifierProvider<PlayfulMotionController, bool>(
   PlayfulMotionController.new,
+);
+
+class AutoplayRadioController extends Notifier<bool> {
+  @override
+  bool build() => ref.watch(prefsStoreProvider).getAutoplayRadio();
+
+  Future<void> setEnabled(bool enabled) async {
+    state = enabled;
+    await ref.read(prefsStoreProvider).setAutoplayRadio(enabled);
+  }
+}
+
+final autoplayRadioProvider = NotifierProvider<AutoplayRadioController, bool>(
+  AutoplayRadioController.new,
+);
+
+final equalizerChannelProvider = Provider<AndroidEqualizerChannel>(
+  (ref) => AndroidEqualizerChannel(),
+);
+
+final storageManagerProvider = Provider<StorageManager>(
+  (ref) => StorageManager(),
 );
 
 class ActiveArtworkPaletteController extends Notifier<ArtworkPalette?> {
