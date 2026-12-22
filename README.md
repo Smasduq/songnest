@@ -16,6 +16,8 @@ Got questions or want to report a bug? Join the [Songnest WhatsApp community](ht
 - 📱 Android: lockscreen controls, background playback, in-app updates
 - 🖥️ Desktop: system tray, media keys, close-to-tray
 
+- 🌙 Dark and light theme support
+
 ## Coming soon
 
 - Import Spotify playlists
