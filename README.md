@@ -9,6 +9,8 @@ Got questions or want to report a bug? Join the [Songnest WhatsApp community](ht
 
 - 🔍 Search for songs and get suggestions
 - ❤️ Like songs and build your own library
+- 💿 Browse your downloaded albums, grouped automatically
+- 📝 Create playlists and add songs from search or your library
 - ▶️ Play saved tracks or stream ones you haven't saved yet
 - 📥 Download queue — saves up to 2 songs at a time
 - 📱 Android: lockscreen controls, background playback, in-app updates

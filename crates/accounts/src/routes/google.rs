@@ -1,15 +1,23 @@
 //! "Login with Google" (OAuth 2.0 authorization-code flow).
 //!
-//! Same shape as GitHub login: frontend redirects to Google, Google returns
-//! to `redirect_uri?code=…&state=…`, frontend posts the code here, the
-//! server exchanges it (secret never leaves the server) and returns a
-//! Songnest `TokenPair`.
+//! Two callback shapes:
 //!
-//! Requested scopes are `openid email profile` only — non-sensitive, so no
-//! Google verification is needed. Account linking mirrors GitHub: find by
-//! `google_sub` first, else by verified email, else create passwordless.
+//! 1. **Client-side callback** (desktop loopback, dev server):
+//!    Google redirects to the app with `?code=…&state=…`, the app posts the
+//!    code to `POST /auth/google/callback`, the server exchanges it.
+//!
+//! 2. **Server-side callback** (mobile / production Tauri):
+//!    Google redirects to `GET /auth/google/web-callback` on the accounts
+//!    server. The server exchanges the code, issues tokens, and returns an
+//!    HTML page that redirects back to the app with tokens in a URL fragment.
+//!    This avoids registering `http://tauri.localhost` (which Google rejects)
+//!    as a redirect URI — only `http://localhost:<port>` is needed.
 
-use axum::{Json, extract::State, response::IntoResponse};
+use axum::{
+    Json,
+    extract::State,
+    response::{Html, IntoResponse},
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -19,7 +27,9 @@ use crate::{
     password,
     routes::{
         auth::{TokenPair, issue_pair},
-        oauth_common::{urlencode, validate_redirect},
+        oauth_common::{
+            error_page, sign_state, success_page, urlencode, validate_redirect, verify_state,
+        },
     },
     username::current_username,
 };
@@ -27,6 +37,10 @@ use crate::{
 #[derive(Debug, Deserialize)]
 pub struct StartQuery {
     pub redirect_uri: String,
+    /// App URL to redirect back to after the server-side web-callback.
+    /// When present, `state` is a signed payload so `web_callback` can
+    /// bounce the user back with tokens.
+    pub return_to: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -48,7 +62,19 @@ pub async fn start(
                 "google login is not configured",
             )))?;
     let redirect = validate_redirect(&query.redirect_uri)?;
-    let state_param = Uuid::new_v4().to_string().replace('-', "");
+    let state_param = if let Some(return_to) = &query.return_to {
+        let return_to = validate_redirect(return_to)?;
+        let secret = state
+            .config
+            .google_client_secret
+            .as_deref()
+            .ok_or(AppError::Auth(AuthError::InvalidInput(
+                "google login is not configured",
+            )))?;
+        sign_state(secret, &return_to, &redirect)
+    } else {
+        Uuid::new_v4().to_string().replace('-', "")
+    };
     let url = format!(
         "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope=openid%20email%20profile&state={}",
         urlencode(&client_id),
@@ -125,44 +151,9 @@ pub async fn callback(
     let email = password::normalize_email(&info.email);
     password::validate_email(&email).map_err(AuthError::InvalidInput)?;
 
-    // 1. Known Google sub → that user.
-    let by_google: Option<(Uuid, String)> =
-        sqlx::query_as("SELECT id, email FROM users WHERE google_sub = $1")
-            .bind(&info.sub)
-            .fetch_optional(&state.pool)
-            .await?;
-    if let Some((id, email)) = by_google {
-        let username = current_username(&state.pool, id).await?;
-        return Ok(Json(issue_pair(&state, id, &email, username, None).await?));
-    }
-
-    // 2. Matching email → link Google sub onto it.
-    let by_email: Option<(Uuid, String)> =
-        sqlx::query_as("SELECT id, email FROM users WHERE email = $1")
-            .bind(&email)
-            .fetch_optional(&state.pool)
-            .await?;
-    if let Some((id, email)) = by_email {
-        sqlx::query("UPDATE users SET google_sub = $1 WHERE id = $2")
-            .bind(&info.sub)
-            .bind(id)
-            .execute(&state.pool)
-            .await?;
-        let username = current_username(&state.pool, id).await?;
-        return Ok(Json(issue_pair(&state, id, &email, username, None).await?));
-    }
-
-    // 3. New user — no password.
-    let id = Uuid::new_v4();
-    sqlx::query(
-        "INSERT INTO users (id, email, password_hash, google_sub) VALUES ($1, $2, NULL, $3)",
-    )
-    .bind(id)
-    .bind(&email)
-    .bind(&info.sub)
-    .execute(&state.pool)
-    .await?;
-    Ok(Json(issue_pair(&state, id, &email, None, None).await?))
+    Ok(Json(
+        find_or_create_google_user(&state, &info.sub, &email).await?,
+    ))
 }
 
 #[derive(Debug, Deserialize)]
@@ -176,4 +167,150 @@ struct GoogleUserinfo {
     email: String,
     #[serde(default)]
     email_verified: bool,
+}
+
+// ── Server-side callback (web-callback flow) ────────────────────────
+
+#[derive(Debug, Deserialize)]
+pub struct WebCallbackQuery {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+}
+
+/// `GET /auth/google/web-callback` — Google redirects here after the user
+/// approves. Exchanges the code, issues Songnest tokens, and returns an
+/// HTML page that bounces the user back to the app with tokens in a
+/// fragment (`#songnest_auth=…`).
+pub async fn web_callback(
+    State(state): State<AppState>,
+    axum::extract::Query(query): axum::extract::Query<WebCallbackQuery>,
+) -> Html<String> {
+    match web_callback_inner(state, query).await {
+        Ok(html) => html,
+        Err(msg) => Html(error_page(&msg)),
+    }
+}
+
+async fn web_callback_inner(
+    state: AppState,
+    query: WebCallbackQuery,
+) -> Result<Html<String>, String> {
+    if let Some(error) = &query.error {
+        return Err(if error == "access_denied" {
+            "Login was cancelled — close this page and try again.".into()
+        } else {
+            "Login failed — close this page and try again.".into()
+        });
+    }
+
+    let code = query.code.as_deref().unwrap_or("");
+    if code.is_empty() || code.len() > 2048 {
+        return Err("Invalid login response — try again.".into());
+    }
+
+    let (client_id, client_secret) = match (
+        state.config.google_client_id.clone(),
+        state.config.google_client_secret.clone(),
+    ) {
+        (Some(id), Some(secret)) => (id, secret),
+        _ => return Err("Google login is not configured.".into()),
+    };
+
+    let state_str = query.state.as_deref().unwrap_or("");
+    let (return_to, redirect_uri) = verify_state(state_str, &client_secret)
+        .ok_or_else(|| "Invalid login state — try again.".to_owned())?;
+
+    // Exchange code with Google.
+    let http = reqwest::Client::new();
+    let token_res: GoogleTokenResponse = http
+        .post("https://oauth2.googleapis.com/token")
+        .json(&serde_json::json!({
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "code": code,
+            "grant_type": "authorization_code",
+            "redirect_uri": redirect_uri,
+        }))
+        .send()
+        .await
+        .map_err(|_| "Couldn't reach Google — try again.".to_owned())?
+        .json()
+        .await
+        .map_err(|_| "Couldn't complete sign-in — try again.".to_owned())?;
+
+    let access = token_res
+        .access_token
+        .filter(|t| !t.is_empty())
+        .ok_or_else(|| "Google didn't provide an access token — try again.".to_owned())?;
+
+    let info: GoogleUserinfo = http
+        .get("https://openidconnect.googleapis.com/v1/userinfo")
+        .bearer_auth(&access)
+        .send()
+        .await
+        .map_err(|_| "Couldn't reach Google — try again.".to_owned())?
+        .json()
+        .await
+        .map_err(|_| "Couldn't get your Google profile — try again.".to_owned())?;
+
+    if !info.email_verified {
+        return Err("Your Google email isn't verified.".into());
+    }
+    let email = password::normalize_email(&info.email);
+    password::validate_email(&email).map_err(|_| "Invalid email from Google.".to_owned())?;
+
+    // Find or create user (same logic as the POST callback).
+    let pair = find_or_create_google_user(&state, &info.sub, &email)
+        .await
+        .map_err(|_| "Couldn't create your account — try again.".to_owned())?;
+
+    let pair_json =
+        serde_json::to_string(&pair).map_err(|_| "Internal error — try again.".to_owned())?;
+    Ok(Html(success_page(&return_to, &pair_json)))
+}
+
+async fn find_or_create_google_user(
+    state: &AppState,
+    google_sub: &str,
+    email: &str,
+) -> Result<TokenPair, AppError> {
+    // 1. Known Google sub → that user.
+    let by_google: Option<(Uuid, String)> =
+        sqlx::query_as("SELECT id, email FROM users WHERE google_sub = $1")
+            .bind(google_sub)
+            .fetch_optional(&state.pool)
+            .await?;
+    if let Some((id, user_email)) = by_google {
+        let username = current_username(&state.pool, id).await?;
+        return issue_pair(state, id, &user_email, username, None).await;
+    }
+
+    // 2. Matching email → link Google sub onto it.
+    let by_email: Option<(Uuid, String)> =
+        sqlx::query_as("SELECT id, email FROM users WHERE email = $1")
+            .bind(email)
+            .fetch_optional(&state.pool)
+            .await?;
+    if let Some((id, user_email)) = by_email {
+        sqlx::query("UPDATE users SET google_sub = $1 WHERE id = $2")
+            .bind(google_sub)
+            .bind(id)
+            .execute(&state.pool)
+            .await?;
+        let username = current_username(&state.pool, id).await?;
+        return issue_pair(state, id, &user_email, username, None).await;
+    }
+
+    // 3. New user — no password.
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO users (id, email, password_hash, google_sub) VALUES ($1, $2, NULL, $3)",
+    )
+    .bind(id)
+    .bind(email)
+    .bind(google_sub)
+    .execute(&state.pool)
+    .await?;
+    issue_pair(state, id, email, None, None).await
 }

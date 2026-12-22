@@ -248,7 +248,7 @@ export function LyricsPanel({
     );
   }
   return (
-    <div className={large ? "space-y-4" : "space-y-2"}>
+    <div className={large ? "space-y-2" : "space-y-1"}>
       <div className="relative">
       <div
         data-no-dismiss-drag

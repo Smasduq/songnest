@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AuthComponent, type AuthMode } from "@/components/ui/sign-up";
 import {
@@ -7,12 +7,10 @@ import {
   finishOAuthLogin,
   getAccountsUrl,
   login,
-  pollGithubDevice,
   resetAccountsUrl,
   signup,
-  startGithubDevice,
+  startGithubLogin,
   startGoogleLogin,
-  type GithubDeviceStart,
   type Session,
 } from "@/lib/accounts";
 
@@ -58,17 +56,6 @@ export default function AuthPage({ onAuthed, onBack }: { onAuthed: (session: Ses
    *  shown with a copy button so login is never dead-ended. */
   const [oauthUrl, setOauthUrl] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
-  // GitHub device flow: code shown to the user, polled until approved.
-  const [device, setDevice] = useState<GithubDeviceStart | null>(null);
-  const [deviceError, setDeviceError] = useState<string | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
-  const pollTimer = useRef<number | undefined>(undefined);
-
-  function stopDevicePolling(): void {
-    window.clearTimeout(pollTimer.current);
-  }
-
-  useEffect(() => stopDevicePolling, []);
 
   // OAuth return trip: provider lands on `/?code=…&state=…`.
   // A denied/cancelled login returns `/?error=…` instead — surface that
@@ -165,123 +152,26 @@ export default function AuthPage({ onAuthed, onBack }: { onAuthed: (session: Ses
     }
   }
 
-  /** GitHub via device flow: no callback URL needed. Shows a code, polls
-   *  until the user approves at github.com/login/device. The code is
-   *  copied to the clipboard automatically (tap it to copy again). */
-  async function handleGithubDevice(): Promise<void> {
-    if (oauthBusy || device !== null) return;
-    await runDeviceFlow();
-  }
-
-  async function runDeviceFlow(): Promise<void> {
-    setOauthBusy(true);
-    setOauthError(null);
-    setOauthUrl(null);
-    setCopiedUrl(false);
-    setDeviceError(null);
-    setCopiedCode(false);
-    try {
-      const started = await startGithubDevice();
-      setDevice(started);
-      // Best effort: transient activation usually survives the fetch, so
-      // this succeeds when launched from the button tap. The code stays
-      // tappable as a fallback.
-      setCopiedCode(await copyText(started.user_code));
-      pollDevice(started, Date.now() + started.expires_in * 1000);
-    } catch (e) {
-      setOauthBusy(false);
-      if (e instanceof AccountsError && e.code === "unreachable") {
-        setUnreachableUrl(getAccountsUrl());
-      }
-      setOauthError(
-        e instanceof AccountsError ? e.message : "GitHub login failed — try again.",
-      );
-    }
-  }
-
-  /** Retry from the modal's error view (bypasses the tap guard). */
-  async function retryDevice(): Promise<void> {
-    stopDevicePolling();
-    setDevice(null);
-    await runDeviceFlow();
-  }
-
-  /** Copy text to the clipboard, with an execCommand fallback. */
-  async function copyText(text: string): Promise<boolean> {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      try {
-        const area = document.createElement("textarea");
-        area.value = text;
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        const ok = document.execCommand("copy");
-        document.body.removeChild(area);
-        return ok;
-      } catch {
-        return false;
-      }
-    }
-  }
-
-  function pollDevice(started: GithubDeviceStart, deadline: number): void {
-    stopDevicePolling();
-    if (Date.now() >= deadline) {
-      // Keep the modal open on the error view so the user can retry.
-      setDeviceError("Code expired — get a fresh one below.");
-      return;
-    }
-    pollTimer.current = window.setTimeout(() => {
-      pollGithubDevice(started.device_code).then(
-        (session) => {
-          if (session !== null) {
-            setDevice(null);
-            onAuthed(session);
-            return;
-          }
-          pollDevice(started, deadline);
-        },
-        (e: unknown) => {
-          // Keep the modal open on the error view (denied/expired).
-          setDeviceError(
-            e instanceof AccountsError ? e.message : "GitHub login failed — try again.",
-          );
-        },
-      );
-    }, Math.max(5, started.interval) * 1000);
-  }
-
-  function cancelDevice(): void {
-    stopDevicePolling();
-    setDevice(null);
-    setOauthBusy(false);
-    setDeviceError(null);
-    setCopiedCode(false);
-  }
-
-  /** Open a link: system browser in Tauri, new tab otherwise. Throws
-   *  with the URL attached when the native open fails, so callers can
-   *  offer a copy-link fallback instead of failing silently. */
-  async function openVerificationUri(uri: string): Promise<void> {
+  /** Open a link: system browser in Tauri, new tab otherwise. */
+  async function openLink(uri: string): Promise<void> {
     try {
       const { openUrl } = await import("@tauri-apps/plugin-opener");
       await openUrl(uri);
       return;
     } catch {
-      // Fall through to the guarded fallbacks below.
-    }
-    if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
-      throw new AccountsError(
-        "invalid",
-        "Couldn't open your browser. Copy this link instead:",
-        uri,
-      );
+      // Fall through to web fallback.
     }
     window.open(uri, "_blank", "noopener,noreferrer");
+  }
+
+  /** Copy text to the clipboard. */
+  async function copyText(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function useLocalServer(): void {
@@ -307,7 +197,7 @@ export default function AuthPage({ onAuthed, onBack }: { onAuthed: (session: Ses
         mode={mode}
         onModeChange={setMode}
         onSubmit={handleSubmit}
-        onGithub={() => void handleGithubDevice()}
+        onGithub={() => void handleOAuth(() => startGithubLogin())}
         onGoogle={() => void handleOAuth(() => startGoogleLogin(setOauthStep))}
         oauthBusy={oauthBusy}
       />
@@ -315,7 +205,7 @@ export default function AuthPage({ onAuthed, onBack }: { onAuthed: (session: Ses
         By continuing, you agree to our{" "}
         <button
           type="button"
-          onClick={() => void openVerificationUri(`${SITE_URL}/#privacy`)}
+          onClick={() => void openLink(`${SITE_URL}/#privacy`)}
           className="underline underline-offset-2 hover:text-foreground"
         >
           Privacy Policy
@@ -323,80 +213,13 @@ export default function AuthPage({ onAuthed, onBack }: { onAuthed: (session: Ses
         and{" "}
         <button
           type="button"
-          onClick={() => void openVerificationUri(`${SITE_URL}/#terms`)}
+          onClick={() => void openLink(`${SITE_URL}/#terms`)}
           className="underline underline-offset-2 hover:text-foreground"
         >
           Terms of Service
         </button>
         .
       </p>
-      {device !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="relative mx-2 flex w-full max-w-sm flex-col items-center gap-4 rounded-2xl border-4 border-border bg-card/80 p-8">
-            {deviceError === null ? (
-              <>
-                <p className="text-sm font-medium text-muted-foreground">
-                  Enter this code on GitHub
-                </p>
-                <button
-                  type="button"
-                  title="Tap to copy"
-                  onClick={() => void copyText(device.user_code).then(setCopiedCode)}
-                  className="font-mono text-4xl font-bold tracking-widest text-foreground"
-                >
-                  {device.user_code}
-                </button>
-                <p className="text-center text-xs text-muted-foreground">
-                  {copiedCode ? "Copied — paste it on GitHub." : "Copied to clipboard. Tap the code to copy again."}
-                </p>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void openVerificationUri(device.verification_uri).catch(() =>
-                      setOauthUrl(device.verification_uri),
-                    )
-                  }
-                  className="rounded-full bg-primary px-5 py-2 text-sm font-medium text-primary-foreground"
-                >
-                  Open github.com/login/device
-                </button>
-                {oauthUrl !== null && (
-                  <button
-                    type="button"
-                    title="Tap to copy the link"
-                    onClick={() => void copyText(oauthUrl).then(setCopiedUrl)}
-                    className="max-w-full truncate text-center font-mono text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                  >
-                    {copiedUrl ? "Link copied — open it in any browser." : oauthUrl}
-                  </button>
-                )}
-                <p className="text-center text-xs text-muted-foreground">
-                  Waiting for approval… this closes on its own.
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="text-lg font-medium text-foreground">GitHub login failed</p>
-                <p className="text-center text-sm text-muted-foreground">{deviceError}</p>
-                <button
-                  type="button"
-                  onClick={() => void retryDevice()}
-                  className="rounded-full bg-primary px-5 py-2 text-sm font-medium text-primary-foreground"
-                >
-                  Get a fresh code
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={cancelDevice}
-              className="text-sm text-foreground/70 transition-colors hover:text-foreground"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
       {oauthError !== null && (
         <p className="mx-auto mt-4 max-w-sm text-center text-xs text-destructive">
           {oauthError}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronLeft, Search, Settings, X } from "lucide-react";
+import { ChevronLeft, Download, Search, Settings, X } from "lucide-react";
 import {
   SearchSuggestDropdown,
   useAutocomplete,
@@ -21,6 +21,8 @@ interface Props {
   /** Typeahead pick: fills the query and runs the full search. */
   onPickSuggest?: (hit: SearchHit) => void;
   className?: string;
+  downloadCount?: number;
+  downloadProgress?: number;
 }
 
 export function MobileHeader({
@@ -34,6 +36,8 @@ export function MobileHeader({
   onOpenSearch,
   onPickSuggest,
   className,
+  downloadCount = 0,
+  downloadProgress = 0,
 }: Props) {
   const [showBack, setShowBack] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -71,22 +75,24 @@ export function MobileHeader({
   const title =
     page === "library"
       ? "Your Library"
-      : page === "liked"
-        ? "Liked Songs"
-        : page === "diagnostics"
-          ? "Diagnostics"
-          : page === "profile"
-            ? "Profile"
-            : page === "update"
-              ? "App updates"
-              : "Home";
+      : page === "albums"
+        ? "Albums"
+        : page === "playlists"
+          ? "Playlists"
+          : page === "liked"
+            ? "Liked Songs"
+            : page === "diagnostics"
+              ? "Diagnostics"
+              : page === "profile"
+                ? "Profile"
+                : "Home";
 
   const isSearchPage = page === "search";
 
   return (
     <header
       id="mobile-header"
-      className={`glass-bar fixed left-0 right-0 top-0 z-40 flex h-14 flex-shrink-0 items-center gap-2 px-3 md:hidden ${className ?? ""}`}
+      className={`apple-glass-header fixed left-0 right-0 top-0 z-40 flex h-14 flex-shrink-0 items-center gap-2 px-3 md:hidden ${className ?? ""}`}
       style={{ paddingTop: "env(safe-area-inset-top)" }}
     >
       {isSearchPage ? (
@@ -208,6 +214,44 @@ export function MobileHeader({
         >
           <Search className="h-5 w-5" />
         </button>
+      )}
+
+      {!isSearchPage && downloadCount > 0 && (
+        <div className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center">
+          <svg
+            className="absolute inset-0 -rotate-90"
+            viewBox="0 0 36 36"
+            aria-hidden
+          >
+            <circle
+              cx="18"
+              cy="18"
+              r="15.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              className="text-foreground/10"
+            />
+            <circle
+              cx="18"
+              cy="18"
+              r="15.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              className="text-primary transition-[stroke-dashoffset] duration-300"
+              strokeDasharray={2 * Math.PI * 15.5}
+              strokeDashoffset={
+                2 * Math.PI * 15.5 * (1 - downloadProgress / 100)
+              }
+            />
+          </svg>
+          <Download className="h-4.5 w-4.5 text-primary" />
+          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground">
+            {downloadCount}
+          </span>
+        </div>
       )}
 
       {!isSearchPage && (
