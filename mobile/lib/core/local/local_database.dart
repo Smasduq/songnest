@@ -23,7 +23,7 @@ class LocalMusicDatabase {
     }
     _db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE IF NOT EXISTS tracks (
@@ -68,9 +68,54 @@ class LocalMusicDatabase {
             offset_ms INTEGER NOT NULL DEFAULT 0
           )
         ''');
+        await _createV2Tables(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createV2Tables(db);
+        }
       },
     );
     return _db!;
+  }
+
+  Future<void> _createV2Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS playlists (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS playlist_tracks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        playlist_id INTEGER NOT NULL,
+        position INTEGER NOT NULL,
+        song_id TEXT NOT NULL,
+        deezer_id INTEGER NOT NULL DEFAULT 0,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        album TEXT NOT NULL DEFAULT '',
+        duration INTEGER NOT NULL DEFAULT 0,
+        cover_url TEXT NOT NULL DEFAULT '',
+        added_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS play_history (
+        song_id TEXT PRIMARY KEY,
+        deezer_id INTEGER NOT NULL DEFAULT 0,
+        title TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        album TEXT NOT NULL DEFAULT '',
+        duration INTEGER NOT NULL DEFAULT 0,
+        cover_url TEXT NOT NULL DEFAULT '',
+        played_at INTEGER NOT NULL
+      )
+    ''');
   }
 
   // --- Tracks ---
@@ -337,6 +382,236 @@ class LocalMusicDatabase {
       );
     }
     return clamped;
+  }
+
+  // --- Custom Offline Playlists ---
+
+  Future<List<UserPlaylist>> getPlaylists() async {
+    final db = await database;
+    final rows = await db.query('playlists', orderBy: 'updated_at DESC, id DESC');
+    final out = <UserPlaylist>[];
+    for (final r in rows) {
+      final id = (r['id'] as num).toInt();
+      final count = Sqflite.firstIntValue(
+            await db.rawQuery(
+              'SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = ?',
+              [id],
+            ),
+          ) ??
+          0;
+      final coverRows = await db.query(
+        'playlist_tracks',
+        columns: ['cover_url'],
+        where: 'playlist_id = ? AND cover_url != ?',
+        whereArgs: [id, ''],
+        orderBy: 'position ASC, id ASC',
+        limit: 4,
+      );
+      final covers = coverRows
+          .map((c) => (c['cover_url'] as String? ?? '').trim())
+          .where((u) => u.isNotEmpty)
+          .toList();
+      out.add(
+        UserPlaylist(
+          id: id,
+          name: r['name'] as String? ?? 'Playlist',
+          description: r['description'] as String? ?? '',
+          trackCount: count,
+          covers: covers,
+          updatedAt: (r['updated_at'] as num?)?.toInt() ?? 0,
+        ),
+      );
+    }
+    return out;
+  }
+
+  Future<int> createPlaylist(String name, {String description = ''}) async {
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    return db.insert('playlists', {
+      'name': name.trim(),
+      'description': description.trim(),
+      'created_at': now,
+      'updated_at': now,
+    });
+  }
+
+  Future<void> renamePlaylist(int playlistId, String name) async {
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    await db.update(
+      'playlists',
+      {'name': name.trim(), 'updated_at': now},
+      where: 'id = ?',
+      whereArgs: [playlistId],
+    );
+  }
+
+  Future<void> deletePlaylist(int playlistId) async {
+    final db = await database;
+    await db.delete(
+      'playlist_tracks',
+      where: 'playlist_id = ?',
+      whereArgs: [playlistId],
+    );
+    await db.delete('playlists', where: 'id = ?', whereArgs: [playlistId]);
+  }
+
+  Future<List<Song>> getPlaylistTracks(
+    int playlistId, {
+    List<Song> library = const [],
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'playlist_tracks',
+      where: 'playlist_id = ?',
+      whereArgs: [playlistId],
+      orderBy: 'position ASC, id ASC',
+    );
+    return rows.map((r) {
+      final songId = r['song_id'] as String? ?? '';
+      final dz = (r['deezer_id'] as num?)?.toInt() ?? 0;
+      for (final lib in library) {
+        if (lib.id == songId || (dz != 0 && lib.deezerId == dz)) {
+          return lib;
+        }
+      }
+      return Song(
+        id: songId.isNotEmpty ? songId : (dz != 0 ? 'dz-$dz' : 'pl-${r['id']}'),
+        title: r['title'] as String? ?? '',
+        artist: r['artist'] as String? ?? '',
+        album: r['album'] as String? ?? '',
+        duration: (r['duration'] as num?)?.toInt() ?? 0,
+        coverUrl: r['cover_url'] as String? ?? '',
+        streamUrl: '',
+        deezerId: dz != 0 ? dz : null,
+      );
+    }).toList();
+  }
+
+  Future<bool> addTrackToPlaylist(int playlistId, Song song) async {
+    final db = await database;
+    final existing = await db.query(
+      'playlist_tracks',
+      columns: ['id'],
+      where: 'playlist_id = ? AND song_id = ?',
+      whereArgs: [playlistId, song.id],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) return false;
+    final maxPos = Sqflite.firstIntValue(
+          await db.rawQuery(
+            'SELECT COALESCE(MAX(position), -1) FROM playlist_tracks WHERE playlist_id = ?',
+            [playlistId],
+          ),
+        ) ??
+        -1;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    await db.insert('playlist_tracks', {
+      'playlist_id': playlistId,
+      'position': maxPos + 1,
+      'song_id': song.id,
+      'deezer_id': song.deezerId ?? 0,
+      'title': song.title,
+      'artist': song.artist,
+      'album': song.album,
+      'duration': song.duration,
+      'cover_url': song.coverUrl,
+      'added_at': now,
+    });
+    await db.update(
+      'playlists',
+      {'updated_at': now},
+      where: 'id = ?',
+      whereArgs: [playlistId],
+    );
+    return true;
+  }
+
+  Future<void> removeTrackFromPlaylist(int playlistId, String songId) async {
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    await db.delete(
+      'playlist_tracks',
+      where: 'playlist_id = ? AND song_id = ?',
+      whereArgs: [playlistId, songId],
+    );
+    await db.update(
+      'playlists',
+      {'updated_at': now},
+      where: 'id = ?',
+      whereArgs: [playlistId],
+    );
+  }
+
+  Future<void> reorderPlaylistTracks(
+    int playlistId,
+    List<String> orderedSongIds,
+  ) async {
+    final db = await database;
+    final batch = db.batch();
+    for (var i = 0; i < orderedSongIds.length; i++) {
+      batch.update(
+        'playlist_tracks',
+        {'position': i},
+        where: 'playlist_id = ? AND song_id = ?',
+        whereArgs: [playlistId, orderedSongIds[i]],
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  // --- Play History (Recently Played) ---
+
+  Future<void> recordPlayHistory(Song song) async {
+    if (song.id.isEmpty || song.title.isEmpty) return;
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    await db.insert(
+      'play_history',
+      {
+        'song_id': song.id,
+        'deezer_id': song.deezerId ?? 0,
+        'title': song.title,
+        'artist': song.artist,
+        'album': song.album,
+        'duration': song.duration,
+        'cover_url': song.coverUrl,
+        'played_at': now,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<Song>> getPlayHistory({
+    int limit = 15,
+    List<Song> library = const [],
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'play_history',
+      orderBy: 'played_at DESC',
+      limit: limit,
+    );
+    return rows.map((r) {
+      final songId = r['song_id'] as String? ?? '';
+      final dz = (r['deezer_id'] as num?)?.toInt() ?? 0;
+      for (final lib in library) {
+        if (lib.id == songId || (dz != 0 && lib.deezerId == dz)) {
+          return lib;
+        }
+      }
+      return Song(
+        id: songId,
+        title: r['title'] as String? ?? '',
+        artist: r['artist'] as String? ?? '',
+        album: r['album'] as String? ?? '',
+        duration: (r['duration'] as num?)?.toInt() ?? 0,
+        coverUrl: r['cover_url'] as String? ?? '',
+        streamUrl: '',
+        deezerId: dz != 0 ? dz : null,
+      );
+    }).toList();
   }
 
   Future<({int tracks, int liked, int lyrics, int matches})> stats() async {

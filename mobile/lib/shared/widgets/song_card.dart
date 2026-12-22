@@ -34,6 +34,7 @@ class SongCard extends StatefulWidget {
     this.onDelete,
     required this.onSwipeLeft,
     required this.onAddToQueue,
+    this.onAddToPlaylist,
     required this.onPlay,
     this.localOnly = false,
   });
@@ -53,6 +54,7 @@ class SongCard extends StatefulWidget {
   final VoidCallback? onDelete;
   final VoidCallback onSwipeLeft;
   final VoidCallback onAddToQueue;
+  final VoidCallback? onAddToPlaylist;
   final VoidCallback onPlay;
   final bool localOnly;
 
@@ -262,6 +264,15 @@ class _SongCardState extends State<SongCard>
                     widget.onAddToQueue();
                   },
                 ),
+                if (widget.onAddToPlaylist != null)
+                  _MenuTile(
+                    icon: LucideIcons.listMusic,
+                    label: 'Add to playlist',
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      widget.onAddToPlaylist?.call();
+                    },
+                  ),
                 if (widget.onDelete != null)
                   _MenuTile(
                     icon: LucideIcons.trash2,

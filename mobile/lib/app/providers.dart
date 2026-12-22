@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/api/music_api_client.dart';
 import '../core/api/music_backend.dart';
 import '../core/artwork/artwork_color_extractor.dart';
+import '../core/local/deezer_client.dart';
+import '../core/local/local_database.dart';
 import '../core/local/local_music_backend.dart';
 import '../core/models/music_models.dart';
 import '../core/native/native_backend_channel.dart';
@@ -35,8 +37,19 @@ final backendModeProvider =
   BackendModeController.new,
 );
 
+final localDbProvider = Provider<LocalMusicDatabase>(
+  (ref) => LocalMusicDatabase(),
+);
+
+final deezerClientProvider = Provider<DeezerClient>(
+  (ref) => DeezerClient(),
+);
+
 final localMusicBackendProvider = Provider<LocalMusicBackend>(
-  (ref) => LocalMusicBackend(),
+  (ref) => LocalMusicBackend(
+    db: ref.watch(localDbProvider),
+    deezer: ref.watch(deezerClientProvider),
+  ),
 );
 
 /// Active music backend: defaults to the standalone on-device Dart engine so

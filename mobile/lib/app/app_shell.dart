@@ -16,6 +16,7 @@ import '../features/lyrics/lyrics_panel.dart';
 import '../features/now_playing/mini_player.dart';
 import '../features/now_playing/now_playing_sheet.dart';
 import '../features/player/player_controller.dart';
+import '../features/playlists/playlist_detail_screen.dart';
 import '../features/search/search_controller.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_sheet.dart';
@@ -101,11 +102,15 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
   }
 
-  String _titleFor(AppPage page) => switch (page) {
+  String _titleFor(AppPage page, NavigationState nav) => switch (page) {
         AppPage.home => 'Home',
         AppPage.search => 'Search',
         AppPage.library => 'Your Library',
         AppPage.liked => 'Liked Songs',
+        AppPage.playlistDetail =>
+            nav.activeCuratedPlaylist?.title ?? 'Playlist',
+        AppPage.artistDetail => nav.activeArtist?.name ?? 'Artist',
+        AppPage.albumDetail => nav.activeAlbum?.title ?? 'Album',
         AppPage.lyrics => 'Lyrics',
         AppPage.diagnostics => 'Diagnostics',
         AppPage.update => 'App updates',
@@ -218,7 +223,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                           children: [
                             if (nav.currentPage != AppPage.home)
                               IconButton(
-                                onPressed: () => navCtrl.go(AppPage.home),
+                                onPressed: () => nav.canGoBack
+                                    ? navCtrl.back()
+                                    : navCtrl.go(AppPage.home),
                                 tooltip: 'Back',
                                 icon: Icon(
                                   LucideIcons.chevronLeft,
@@ -233,7 +240,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                _titleFor(nav.currentPage),
+                                _titleFor(nav.currentPage, nav),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -485,6 +492,36 @@ class _AppShellState extends ConsumerState<AppShell> {
           resolvingDz: player.resolvingDz,
           onPlayHit: (hit) =>
               unawaited(playerCtrl.playDz(hit.dz, hint: hit.toSong())),
+          onPlaySong: playerCtrl.playSong,
+          onPlayTracks: playerCtrl.playTrackList,
+          onAddToQueue: playerCtrl.addToQueue,
+        );
+      case AppPage.playlistDetail:
+        final nav = ref.watch(navigationProvider);
+        return PlaylistDetailScreen(
+          localPlaylistId: nav.activeLocalPlaylistId,
+          curatedPlaylist: nav.activeCuratedPlaylist,
+          topInset: topInset,
+          bottomInset: bottomInset,
+          activeTrackId: activeId,
+          playing: player.playing,
+          resolvingDz: player.resolvingDz,
+          onPlayTracks: playerCtrl.playTrackList,
+          onPlaySong: playerCtrl.playSong,
+          onAddToQueue: playerCtrl.addToQueue,
+        );
+      case AppPage.artistDetail:
+      case AppPage.albumDetail:
+        return HomeScreen(
+          topInset: topInset,
+          bottomInset: bottomInset,
+          activeTrackId: activeId,
+          playing: player.playing,
+          resolvingDz: player.resolvingDz,
+          onPlayHit: (hit) =>
+              unawaited(playerCtrl.playDz(hit.dz, hint: hit.toSong())),
+          onPlaySong: playerCtrl.playSong,
+          onPlayTracks: playerCtrl.playTrackList,
           onAddToQueue: playerCtrl.addToQueue,
         );
       case AppPage.search:

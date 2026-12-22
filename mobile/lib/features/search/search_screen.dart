@@ -14,6 +14,7 @@ import '../../shared/widgets/song_card.dart';
 import '../home/downloader_health_banner.dart';
 import '../library/download_queue_controller.dart';
 import '../library/music_data_controller.dart';
+import '../playlists/add_to_playlist_sheet.dart';
 import 'search_controller.dart';
 
 /// Search results view + live autocomplete dropdown overlay.
@@ -139,6 +140,7 @@ class SearchScreen extends ConsumerWidget {
                   ? dataCtrl.toggleLike(song)
                   : dataCtrl.downloadSong(hit.dz, mapKey),
               onAddToQueue: () => onAddToQueue(song),
+              onAddToPlaylist: () => showAddToPlaylistSheet(context, ref, song),
               onPlay: () => onPlayHit(hit),
             ),
           );

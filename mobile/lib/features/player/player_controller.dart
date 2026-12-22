@@ -10,6 +10,7 @@ import '../../core/api/music_backend.dart';
 import '../../core/models/music_models.dart';
 import '../../core/storage/prefs_store.dart';
 import '../library/music_data_controller.dart';
+import '../playlists/playlists_controller.dart';
 import 'audio_engine.dart';
 
 enum RepeatMode { off, all, one }
@@ -353,6 +354,26 @@ class PlayerController extends Notifier<PlayerState> {
     } else {
       playTrack(song);
     }
+  }
+
+  /// Play a list of tracks (e.g., from a Playlist, Album, Artist, or Trending),
+  /// optionally shuffled: starts the first song right away and queues the rest.
+  void playTrackList(List<Song> tracks, {bool shuffle = false}) {
+    if (tracks.isEmpty) return;
+    final list = [...tracks];
+    if (shuffle && list.length > 1) {
+      list.shuffle(math.Random());
+    }
+    final first = list.first;
+    final rest = list.skip(1).toList();
+    state = state.copyWith(
+      queue: rest,
+      pendingQueueIds: rest.map((t) => t.id).toList(),
+      transientIds: const [],
+      upNextIds: const [],
+      shuffle: shuffle ? true : state.shuffle,
+    );
+    playSong(first);
   }
 
   void playTrack(Song song) {
@@ -930,6 +951,7 @@ class PlayerController extends Notifier<PlayerState> {
           duration: Duration(seconds: track.duration),
         );
     persistPlaybackPosition(force: true);
+    unawaited(ref.read(playlistsProvider.notifier).recordPlayed(track));
     await _engine.loadAndPlay(track, startAt: startAt);
     _pruneTransient();
   }

@@ -11,6 +11,7 @@ import '../../shared/widgets/song_card.dart';
 import '../home/downloader_health_banner.dart';
 import '../library/download_queue_controller.dart';
 import '../library/music_data_controller.dart';
+import '../playlists/add_to_playlist_sheet.dart';
 
 /// Downloaded library screen with swipe-left Delete + 6s Undo toast.
 class LibraryScreen extends ConsumerWidget {
@@ -114,6 +115,7 @@ class LibraryScreen extends ConsumerWidget {
               onDelete: () => ctrl.deleteSong(song),
               onSwipeLeft: () => ctrl.deleteSong(song),
               onAddToQueue: () => onAddToQueue(song),
+              onAddToPlaylist: () => showAddToPlaylistSheet(context, ref, song),
               onPlay: () => onPlaySong(song),
             ),
           );

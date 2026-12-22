@@ -1,11 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/models/music_models.dart';
+
 /// All Songnest Android pages (no auth/profile routes).
 enum AppPage {
   home,
   search,
   library,
   liked,
+  playlistDetail,
+  artistDetail,
+  albumDetail,
   lyrics,
   diagnostics,
   update,
@@ -18,6 +23,10 @@ class NavigationState {
     this.nowPlayingOpen = false,
     this.nowPlayingFull = false,
     this.fullScreenLyricsOpen = false,
+    this.activeLocalPlaylistId,
+    this.activeCuratedPlaylist,
+    this.activeArtist,
+    this.activeAlbum,
   });
 
   final List<AppPage> history;
@@ -25,6 +34,10 @@ class NavigationState {
   final bool nowPlayingOpen;
   final bool nowPlayingFull;
   final bool fullScreenLyricsOpen;
+  final int? activeLocalPlaylistId;
+  final CuratedPlaylist? activeCuratedPlaylist;
+  final ArtistSummary? activeArtist;
+  final AlbumSummary? activeAlbum;
 
   AppPage get currentPage => history.isEmpty ? AppPage.home : history.last;
   bool get canGoBack => history.length > 1;
@@ -35,6 +48,12 @@ class NavigationState {
     bool? nowPlayingOpen,
     bool? nowPlayingFull,
     bool? fullScreenLyricsOpen,
+    int? activeLocalPlaylistId,
+    bool clearLocalPlaylist = false,
+    CuratedPlaylist? activeCuratedPlaylist,
+    bool clearCuratedPlaylist = false,
+    ArtistSummary? activeArtist,
+    AlbumSummary? activeAlbum,
   }) {
     return NavigationState(
       history: history ?? this.history,
@@ -42,6 +61,14 @@ class NavigationState {
       nowPlayingOpen: nowPlayingOpen ?? this.nowPlayingOpen,
       nowPlayingFull: nowPlayingFull ?? this.nowPlayingFull,
       fullScreenLyricsOpen: fullScreenLyricsOpen ?? this.fullScreenLyricsOpen,
+      activeLocalPlaylistId: clearLocalPlaylist
+          ? null
+          : (activeLocalPlaylistId ?? this.activeLocalPlaylistId),
+      activeCuratedPlaylist: clearCuratedPlaylist
+          ? null
+          : (activeCuratedPlaylist ?? this.activeCuratedPlaylist),
+      activeArtist: activeArtist ?? this.activeArtist,
+      activeAlbum: activeAlbum ?? this.activeAlbum,
     );
   }
 }
@@ -56,6 +83,42 @@ class NavigationController extends Notifier<NavigationState> {
   void go(AppPage page) {
     if (state.currentPage == page) return;
     state = state.copyWith(history: [...state.history, page]);
+  }
+
+  void openLocalPlaylist(int playlistId) {
+    final nextHistory = state.currentPage == AppPage.playlistDetail
+        ? state.history
+        : [...state.history, AppPage.playlistDetail];
+    state = state.copyWith(
+      history: nextHistory,
+      activeLocalPlaylistId: playlistId,
+      clearCuratedPlaylist: true,
+    );
+  }
+
+  void openCuratedPlaylist(CuratedPlaylist playlist) {
+    final nextHistory = state.currentPage == AppPage.playlistDetail
+        ? state.history
+        : [...state.history, AppPage.playlistDetail];
+    state = state.copyWith(
+      history: nextHistory,
+      activeCuratedPlaylist: playlist,
+      clearLocalPlaylist: true,
+    );
+  }
+
+  void openArtist(ArtistSummary artist) {
+    final nextHistory = state.currentPage == AppPage.artistDetail
+        ? state.history
+        : [...state.history, AppPage.artistDetail];
+    state = state.copyWith(history: nextHistory, activeArtist: artist);
+  }
+
+  void openAlbum(AlbumSummary album) {
+    final nextHistory = state.currentPage == AppPage.albumDetail
+        ? state.history
+        : [...state.history, AppPage.albumDetail];
+    state = state.copyWith(history: nextHistory, activeAlbum: album);
   }
 
   void back() {

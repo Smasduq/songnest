@@ -397,3 +397,101 @@ class LyricsResponse {
     );
   }
 }
+
+/// Curated mood / genre chip for the redesigned Homepage.
+class GenreChip {
+  const GenreChip({
+    required this.id,
+    required this.label,
+    required this.fallbackQuery,
+  });
+
+  final int id;
+  final String label;
+  final String fallbackQuery;
+}
+
+const List<GenreChip> kHomeGenres = [
+  GenreChip(id: 0, label: 'All', fallbackQuery: 'top hits'),
+  GenreChip(id: 2, label: 'Afrobeats', fallbackQuery: 'afrobeats'),
+  GenreChip(id: 116, label: 'Hip-Hop', fallbackQuery: 'hip hop'),
+  GenreChip(id: 132, label: 'Pop', fallbackQuery: 'pop hits'),
+  GenreChip(id: 165, label: 'R&B', fallbackQuery: 'r&b soul'),
+  GenreChip(id: 113, label: 'Electronic', fallbackQuery: 'electronic dance'),
+  GenreChip(id: 152, label: 'Rock', fallbackQuery: 'rock'),
+  GenreChip(id: 129, label: 'Chill & Jazz', fallbackQuery: 'chill lofi'),
+];
+
+/// Featured/curated playlist from Deezer's public catalog.
+class CuratedPlaylist {
+  const CuratedPlaylist({
+    required this.id,
+    required this.title,
+    required this.creator,
+    required this.coverUrl,
+    required this.trackCount,
+  });
+
+  final int id;
+  final String title;
+  final String creator;
+  final String coverUrl;
+  final int trackCount;
+}
+
+/// Offline custom playlist stored in local SQLite.
+class UserPlaylist {
+  const UserPlaylist({
+    required this.id,
+    required this.name,
+    this.description = '',
+    required this.trackCount,
+    this.covers = const [],
+    this.updatedAt = 0,
+  });
+
+  final int id;
+  final String name;
+  final String description;
+  final int trackCount;
+  final List<String> covers;
+  final int updatedAt;
+}
+
+/// Deezer artist summary for search results and artist detail screens.
+class ArtistSummary {
+  const ArtistSummary({
+    required this.id,
+    required this.name,
+    required this.pictureUrl,
+    this.fans = 0,
+    this.albumCount = 0,
+  });
+
+  final int id;
+  final String name;
+  final String pictureUrl;
+  final int fans;
+  final int albumCount;
+}
+
+/// Deezer album summary for search results and album detail screens.
+class AlbumSummary {
+  const AlbumSummary({
+    required this.id,
+    required this.title,
+    required this.artist,
+    this.artistId,
+    required this.coverUrl,
+    this.trackCount = 0,
+    this.releaseDate = '',
+  });
+
+  final int id;
+  final String title;
+  final String artist;
+  final int? artistId;
+  final String coverUrl;
+  final int trackCount;
+  final String releaseDate;
+}

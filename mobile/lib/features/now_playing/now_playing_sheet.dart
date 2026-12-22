@@ -17,6 +17,7 @@ import '../../shared/widgets/song_card.dart';
 import '../library/download_queue_controller.dart';
 import '../library/music_data_controller.dart';
 import '../player/player_controller.dart';
+import '../playlists/add_to_playlist_sheet.dart';
 import 'queue_list.dart';
 
 /// Full-screen draggable Now Playing sheet with two detents (normal <->
@@ -350,6 +351,19 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                             ),
                                           ],
                                         ],
+                                      ),
+                                    ),
+                                    BurstButton(
+                                      label: 'Add to playlist',
+                                      onAction: () => showAddToPlaylistSheet(
+                                        context,
+                                        ref,
+                                        track,
+                                      ),
+                                      icon: Icon(
+                                        LucideIcons.listPlus,
+                                        size: full ? 20 : 22,
+                                        color: c.foreground,
                                       ),
                                     ),
                                     BurstButton(

@@ -9,6 +9,7 @@ import '../../shared/widgets/song_card.dart';
 import '../home/downloader_health_banner.dart';
 import '../library/download_queue_controller.dart';
 import '../library/music_data_controller.dart';
+import '../playlists/add_to_playlist_sheet.dart';
 
 /// Liked Songs screen mirroring `page === "liked"` in `web/src/App.tsx`.
 class LikedScreen extends ConsumerWidget {
@@ -92,6 +93,7 @@ class LikedScreen extends ConsumerWidget {
                 }
               },
               onAddToQueue: () => onAddToQueue(song),
+              onAddToPlaylist: () => showAddToPlaylistSheet(context, ref, song),
               onPlay: () => onPlaySong(song),
             ),
           );
