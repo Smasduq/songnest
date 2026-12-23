@@ -23,11 +23,13 @@ class SettingsSheet extends ConsumerStatefulWidget {
     required this.onClose,
     required this.onOpenDiagnostics,
     required this.onOpenUpdates,
+    this.onOpenWidgets,
   });
 
   final VoidCallback onClose;
   final VoidCallback onOpenDiagnostics;
   final VoidCallback onOpenUpdates;
+  final VoidCallback? onOpenWidgets;
 
   @override
   ConsumerState<SettingsSheet> createState() => _SettingsSheetState();
@@ -336,6 +338,105 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                       .setEnabled(v),
                 ),
                 const SizedBox(height: 16),
+                if (widget.onOpenWidgets != null) ...[
+                  BouncyTap(
+                    haptic: true,
+                    onTap: () {
+                      widget.onOpenWidgets!();
+                      widget.onClose();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            c.primary.withValues(alpha: 0.16),
+                            c.accent.withValues(alpha: 0.10),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: c.primary.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: c.primary.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              LucideIcons.layoutGrid,
+                              size: 19,
+                              color: c.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      'Home Screen Widgets',
+                                      style: TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.foreground,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: c.primary,
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        '4 styles',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.primaryForeground,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Customize theme, opacity & pin to your home screen',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: c.mutedForeground,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            LucideIcons.chevronRight,
+                            size: 18,
+                            color: c.mutedForeground,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 _SettingsTile(
                   icon: LucideIcons.slidersHorizontal,
                   label: 'System Equalizer & Bass Boost',

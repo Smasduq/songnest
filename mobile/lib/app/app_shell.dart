@@ -23,6 +23,7 @@ import '../features/search/search_controller.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_sheet.dart';
 import '../features/updates/updates_screen.dart';
+import '../features/widgets/widget_studio_screen.dart';
 import '../shared/widgets/glass_container.dart';
 import '../shared/widgets/playful_motion.dart';
 import '../shared/widgets/seek_bar.dart';
@@ -116,6 +117,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         AppPage.lyrics => 'Lyrics',
         AppPage.diagnostics => 'Diagnostics',
         AppPage.update => 'App updates',
+        AppPage.widgets => 'Home Screen Widgets',
       };
 
   @override
@@ -392,6 +394,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   onClose: navCtrl.closeSettings,
                   onOpenDiagnostics: () => navCtrl.go(AppPage.diagnostics),
                   onOpenUpdates: () => navCtrl.go(AppPage.update),
+                  onOpenWidgets: () => navCtrl.go(AppPage.widgets),
                 ),
               ),
 
@@ -607,6 +610,11 @@ class _AppShellState extends ConsumerState<AppShell> {
         );
       case AppPage.update:
         return UpdatesScreen(
+          topInset: topInset,
+          bottomInset: bottomInset,
+        );
+      case AppPage.widgets:
+        return WidgetStudioScreen(
           topInset: topInset,
           bottomInset: bottomInset,
         );

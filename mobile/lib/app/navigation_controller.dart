@@ -14,6 +14,7 @@ enum AppPage {
   lyrics,
   diagnostics,
   update,
+  widgets,
 }
 
 class NavigationState {
