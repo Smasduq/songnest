@@ -17,12 +17,14 @@ import {
   Clock,
   Download,
   Heart,
+  ListMusic,
   ListPlus,
   Loader2,
   MoreVertical,
   Play,
   RotateCcw,
   Trash2,
+  X,
 } from "lucide-react";
 
 export type DlState = "idle" | "queued" | "working" | "done" | "error";
@@ -52,6 +54,9 @@ interface Props {
   onDelete: (() => void) | null;
   onSwipeLeft: () => void;
   onAddToQueue: () => void;
+  onAddToPlaylist: () => void;
+  /** Playlist detail rows: remove this song from the open playlist. */
+  onRemoveFromPlaylist?: (() => void) | null;
   onPlay: () => void;
   /** Library rows without a Deezer ID stay on this device (see accounts sync). */
   localOnly?: boolean;
@@ -72,6 +77,8 @@ export function SongCard({
   onDelete,
   onSwipeLeft,
   onAddToQueue,
+  onAddToPlaylist,
+  onRemoveFromPlaylist = null,
   onPlay,
   localOnly = false,
 }: Props) {
@@ -178,10 +185,10 @@ export function SongCard({
     fn();
   }
 
-  // w-48 menu (192px) + margins; height varies with actions, 260 covers it
+  // w-48 menu (192px) + margins; height varies with actions, 340 covers it
   function openAt(clientX: number, clientY: number, fromTouch = false) {
     const W = 200;
-    const H = 260;
+    const H = 340;
     const maxLeft = Math.max(8, window.innerWidth - W);
     const maxTop = Math.max(8, window.innerHeight - H);
     // mouse (Win/Mac/Linux incl. Ctrl+click): top-left at the cursor,
@@ -474,6 +481,24 @@ export function SongCard({
               <ListPlus className="h-4 w-4" />
               Add to queue
             </button>
+            <button
+              type="button"
+              onClick={() => pick(onAddToPlaylist)}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-foreground hover:bg-primary/5"
+            >
+              <ListMusic className="h-4 w-4" />
+              Add to playlist
+            </button>
+            {onRemoveFromPlaylist !== null && (
+              <button
+                type="button"
+                onClick={() => pick(onRemoveFromPlaylist)}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-foreground hover:bg-primary/5"
+              >
+                <X className="h-4 w-4" />
+                Remove from playlist
+              </button>
+            )}
             {onDelete !== null && (
               <button
                 type="button"

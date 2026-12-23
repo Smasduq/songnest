@@ -78,6 +78,8 @@ struct DzArtist {
 }
 #[derive(Deserialize)]
 struct DzAlbum {
+    #[serde(default)]
+    id: u64,
     title: String,
     cover_big: String,
 }
@@ -235,6 +237,39 @@ async fn with_contributors(http: &reqwest::Client, mut tracks: Vec<DzTrack>) -> 
         }
     }
     tracks
+}
+
+/// Total tracks on a Deezer album, or 0 when unknown. The library uses this
+/// to keep an album out of the Albums list until every track is downloaded.
+async fn album_track_count(http: &reqwest::Client, album_id: u64) -> i64 {
+    #[derive(Deserialize)]
+    struct AlbumTracks {
+        #[serde(default)]
+        total: u32,
+        #[serde(default)]
+        data: Vec<serde_json::Value>,
+    }
+    let res = http
+        .get(format!(
+            "https://api.deezer.com/album/{album_id}/tracks?limit=1"
+        ))
+        .timeout(std::time::Duration::from_secs(5))
+        .send()
+        .await;
+    match res {
+        Ok(r) => r
+            .json::<AlbumTracks>()
+            .await
+            .map(|a| {
+                if a.total > 0 {
+                    a.total as i64
+                } else {
+                    a.data.len() as i64
+                }
+            })
+            .unwrap_or(0),
+        Err(_) => 0,
+    }
 }
 
 /// Short title first: "Treat U Right" beats "Treat U Right (Official Audio)".
@@ -1594,6 +1629,10 @@ fn ensure_schema(db: &rusqlite::Connection) -> anyhow::Result<()> {
     // best-effort migration for existing DBs; fails if column already exists
     let _ = db.execute("ALTER TABLE tracks ADD COLUMN cover_url TEXT", []);
     let _ = db.execute("ALTER TABLE tracks ADD COLUMN deezer_id INTEGER", []);
+    // album identity + total track count let the library show an album only
+    // once every one of its tracks has been downloaded.
+    let _ = db.execute("ALTER TABLE tracks ADD COLUMN album_id INTEGER", []);
+    let _ = db.execute("ALTER TABLE tracks ADD COLUMN album_tracks INTEGER", []);
     // Deezer track -> YouTube video match, searched once then reused
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS yt_match (
@@ -2516,6 +2555,25 @@ async fn run_job(s: &AppState, job_id: i64, dzid: u64) {
     let duration = t.duration;
     let cover_url = t.album.cover_big.clone();
     let dz = t.id as i64;
+    let album_id = t.album.id as i64;
+    // Reuse a count already learned for this album so an album download
+    // doesn't re-query Deezer once per track.
+    let album_tracks: i64 = {
+        let cached = s
+            .db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT album_tracks FROM tracks WHERE album_id = ?1 AND album_tracks > 0 LIMIT 1",
+                [album_id],
+                |r| r.get::<_, i64>(0),
+            )
+            .ok();
+        match cached {
+            Some(n) => n,
+            None => album_track_count(&s.http, t.album.id).await,
+        }
+    };
     // keep the downloaded path (extension depends on backend mime) for the row below
     let lib_path = path.clone();
     let tag_ok = tokio::task::spawn_blocking(move || tag_file(&path, &t, &cover))
@@ -2530,14 +2588,15 @@ async fn run_job(s: &AppState, job_id: i64, dzid: u64) {
         .lock()
         .unwrap()
         .execute(
-            "INSERT INTO tracks (title, artist, album, duration, video_id, path, cover_url, deezer_id)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+            "INSERT INTO tracks (title, artist, album, duration, video_id, path, cover_url, deezer_id, album_id, album_tracks)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
              ON CONFLICT(video_id) DO UPDATE SET
                title=excluded.title, artist=excluded.artist, album=excluded.album,
                duration=excluded.duration, path=excluded.path,
-               cover_url=excluded.cover_url, deezer_id=excluded.deezer_id",
+               cover_url=excluded.cover_url, deezer_id=excluded.deezer_id,
+               album_id=excluded.album_id, album_tracks=excluded.album_tracks",
             rusqlite::params![
-                title, artist, album, duration as i64, video_id, lib_path, cover_url, dz
+                title, artist, album, duration as i64, video_id, lib_path, cover_url, dz, album_id, album_tracks
             ],
         )
         .ok();
@@ -2708,6 +2767,265 @@ async fn queue_page(State(s): State<AppState>) -> impl IntoResponse {
     ))
 }
 
+/// A playlist from Deezer's chart payload. Only the fields the home page
+/// cards need are decoded; everything else is ignored.
+#[derive(Deserialize)]
+struct DzPlaylist {
+    id: u64,
+    title: String,
+    #[serde(default)]
+    nb_tracks: u32,
+    #[serde(default)]
+    picture_big: String,
+    #[serde(default)]
+    picture_medium: String,
+    #[serde(default)]
+    picture: String,
+    #[serde(default)]
+    link: String,
+    #[serde(default)]
+    user: Option<DzPlaylistUser>,
+}
+
+#[derive(Deserialize)]
+struct DzPlaylistUser {
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct DzPlaylistList {
+    data: Vec<DzPlaylist>,
+}
+
+/// Full playlist payload: Deezer nests the tracks under `tracks.data`.
+#[derive(Deserialize)]
+struct DzPlaylistFull {
+    tracks: Option<DzSearch>,
+}
+
+impl DzPlaylist {
+    fn cover(&self) -> &str {
+        for candidate in [&self.picture_big, &self.picture_medium, &self.picture] {
+            if !candidate.is_empty() {
+                return candidate;
+            }
+        }
+        ""
+    }
+}
+
+/// Trending playlists: Deezer global chart playlists, top 10.
+async fn api_trending_playlists(State(s): State<AppState>) -> impl IntoResponse {
+    #[derive(Deserialize)]
+    struct Chart {
+        playlists: DzPlaylistList,
+    }
+    // Chart hiccups are not an error for the home page: an empty list just
+    // hides the section until the next load.
+    let Ok(resp) = s.http.get("https://api.deezer.com/chart").send().await else {
+        return Json(Vec::<serde_json::Value>::new()).into_response();
+    };
+    let Ok(chart): Result<Chart, _> = resp.json().await else {
+        return Json(Vec::<serde_json::Value>::new()).into_response();
+    };
+    Json(
+        chart
+            .playlists
+            .data
+            .into_iter()
+            .take(10)
+            .map(|p| {
+                let cover = p.cover().to_string();
+                let creator = p.user.map(|u| u.name).unwrap_or_default();
+                serde_json::json!({
+                    "id": p.id,
+                    "title": p.title,
+                    "creator": creator,
+                    "cover": cover,
+                    "track_count": p.nb_tracks,
+                    "link": p.link,
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
+}
+
+/// Tracks of one Deezer playlist, shaped like `/api/suggest` hits so the
+/// player can queue them directly.
+async fn api_deezer_playlist(
+    Path(id): Path<u64>,
+    State(s): State<AppState>,
+) -> impl IntoResponse {
+    let Ok(resp) = s
+        .http
+        .get(format!("https://api.deezer.com/playlist/{id}"))
+        .send()
+        .await
+    else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let Ok(full): Result<DzPlaylistFull, _> = resp.json().await else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    // Playlist tracks carry only the main artist; skip the per-track
+    // contributor lookups here (30 extra Deezer calls per playlist) and
+    // let the song card show the primary artist.
+    let tracks = full
+        .tracks
+        .map(|t| t.data)
+        .unwrap_or_default()
+        .into_iter()
+        .take(30)
+        .collect::<Vec<_>>();
+    Json(
+        tracks
+            .iter()
+            .map(|t| {
+                serde_json::json!({
+                    "dz": t.id,
+                    "title": t.title,
+                    "artist": display_artists(t),
+                    "album": t.album.title,
+                    "duration": t.duration,
+                    "cover": t.album.cover_big,
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
+}
+
+/// An album from Deezer's chart payload.
+#[derive(Deserialize)]
+struct DzChartAlbum {
+    id: u64,
+    title: String,
+    #[serde(default)]
+    cover_big: String,
+    #[serde(default)]
+    cover_medium: String,
+    #[serde(default)]
+    cover: String,
+    #[serde(default)]
+    artist: Option<DzArtist>,
+}
+
+#[derive(Deserialize)]
+struct DzAlbumList {
+    data: Vec<DzChartAlbum>,
+}
+
+impl DzChartAlbum {
+    fn cover(&self) -> &str {
+        for candidate in [&self.cover_big, &self.cover_medium, &self.cover] {
+            if !candidate.is_empty() {
+                return candidate;
+            }
+        }
+        ""
+    }
+}
+
+/// Trending albums: Deezer global chart albums, top 10.
+async fn api_trending_albums(State(s): State<AppState>) -> impl IntoResponse {
+    #[derive(Deserialize)]
+    struct Chart {
+        albums: DzAlbumList,
+    }
+    // Chart hiccups are not an error for the home page: an empty list just
+    // hides the section until the next load.
+    let Ok(resp) = s.http.get("https://api.deezer.com/chart").send().await else {
+        return Json(Vec::<serde_json::Value>::new()).into_response();
+    };
+    let Ok(chart): Result<Chart, _> = resp.json().await else {
+        return Json(Vec::<serde_json::Value>::new()).into_response();
+    };
+    Json(
+        chart
+            .albums
+            .data
+            .into_iter()
+            .take(10)
+            .map(|a| {
+                let cover = a.cover().to_string();
+                let artist = a.artist.map(|x| x.name).unwrap_or_default();
+                serde_json::json!({
+                    "id": a.id,
+                    "title": a.title,
+                    "artist": artist,
+                    "cover": cover,
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
+}
+
+/// Queue every track of a Deezer album that isn't already downloaded or
+/// pending. The library only shows the album once all tracks land.
+async fn api_enqueue_album(Path(id): Path<u64>, State(s): State<AppState>) -> impl IntoResponse {
+    #[derive(Deserialize)]
+    struct AlbumTrack {
+        id: u64,
+    }
+    #[derive(Deserialize)]
+    struct AlbumTracks {
+        data: Vec<AlbumTrack>,
+    }
+    let Ok(resp) = s
+        .http
+        .get(format!(
+            "https://api.deezer.com/album/{id}/tracks?limit=500"
+        ))
+        .send()
+        .await
+    else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let Ok(page): Result<AlbumTracks, _> = resp.json().await else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let tracks = page.data;
+    let total = tracks.len();
+    let mut enqueued = 0usize;
+    {
+        let db = s.db.lock().unwrap();
+        for t in &tracks {
+            let dzid = t.id as i64;
+            let in_lib: bool = db
+                .query_row(
+                    "SELECT 1 FROM tracks WHERE deezer_id = ?1 LIMIT 1",
+                    [dzid],
+                    |_| Ok(()),
+                )
+                .is_ok();
+            if in_lib {
+                continue;
+            }
+            let pending: bool = db
+                .query_row(
+                    "SELECT 1 FROM downloads WHERE deezer_id = ?1 AND status IN ('queued','active') LIMIT 1",
+                    [dzid],
+                    |_| Ok(()),
+                )
+                .is_ok();
+            if pending {
+                continue;
+            }
+            db.execute(
+                "INSERT INTO downloads (deezer_id, queued_at, updated_at)
+                 VALUES (?1, strftime('%s','now'), strftime('%s','now'))",
+                [dzid],
+            )
+            .ok();
+            enqueued += 1;
+        }
+    }
+    Json(serde_json::json!({"enqueued": enqueued, "total": total})).into_response()
+}
+
 /// Suggested songs: Deezer global chart, top 10.
 async fn api_suggest(State(s): State<AppState>) -> impl IntoResponse {
     #[derive(Deserialize)]
@@ -2827,6 +3145,258 @@ async fn api_unlike(
     }
 }
 
+#[derive(Deserialize)]
+struct PlaylistBody {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct PlaylistTrackBody {
+    key: String,
+    title: String,
+    #[serde(default)]
+    artist: String,
+    #[serde(default)]
+    album: String,
+    #[serde(default)]
+    cover: String,
+    #[serde(default)]
+    duration: i64,
+}
+
+/// Valid playlist name: trimmed, non-empty, bounded so the sidebar stays sane.
+fn clean_playlist_name(raw: &str) -> Option<String> {
+    let name = raw.trim();
+    if name.is_empty() || name.chars().count() > 120 {
+        return None;
+    }
+    Some(name.to_string())
+}
+
+/// GET /api/playlists — every playlist with its track count and first cover.
+async fn api_playlists(State(s): State<AppState>) -> impl IntoResponse {
+    let rows: Vec<serde_json::Value> = s
+        .db
+        .lock()
+        .unwrap()
+        .prepare(
+            "SELECT p.id, p.name, p.created_at,
+                    COUNT(t.key),
+                    COALESCE((SELECT cover FROM playlist_tracks
+                              WHERE playlist_id = p.id AND cover != ''
+                              ORDER BY position LIMIT 1), '')
+             FROM playlists p
+             LEFT JOIN playlist_tracks t ON t.playlist_id = p.id
+             GROUP BY p.id
+             ORDER BY p.created_at DESC",
+        )
+        .map(|mut st| {
+            st.query_map([], |r| {
+                Ok(serde_json::json!({
+                    "id": r.get::<_, i64>(0)?,
+                    "name": r.get::<_, String>(1)?,
+                    "created_at": r.get::<_, i64>(2)?,
+                    "track_count": r.get::<_, i64>(3)?,
+                    "cover": r.get::<_, String>(4)?,
+                }))
+            })
+            .unwrap()
+            .filter_map(|r| r.ok())
+            .collect()
+        })
+        .unwrap_or_default();
+    Json(rows)
+}
+
+/// GET /api/playlists/:id — playlist metadata plus its ordered tracks.
+async fn api_playlist_get(State(s): State<AppState>, Path(id): Path<i64>) -> impl IntoResponse {
+    let db = s.db.lock().unwrap();
+    let (name, created_at): (String, i64) = match db.query_row(
+        "SELECT name, created_at FROM playlists WHERE id = ?1",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    ) {
+        Ok(row) => row,
+        Err(_) => return StatusCode::NOT_FOUND.into_response(),
+    };
+    let tracks: Vec<serde_json::Value> = db
+        .prepare(
+            "SELECT key, title, artist, album, cover, duration
+             FROM playlist_tracks WHERE playlist_id = ?1
+             ORDER BY position, added_at",
+        )
+        .map(|mut st| {
+            st.query_map([id], |r| {
+                Ok(serde_json::json!({
+                    "key": r.get::<_, String>(0)?,
+                    "title": r.get::<_, String>(1)?,
+                    "artist": r.get::<_, String>(2)?,
+                    "album": r.get::<_, String>(3)?,
+                    "cover": r.get::<_, String>(4)?,
+                    "duration": r.get::<_, i64>(5)?,
+                }))
+            })
+            .unwrap()
+            .filter_map(|r| r.ok())
+            .collect()
+        })
+        .unwrap_or_default();
+    let cover = tracks
+        .iter()
+        .find_map(|t| t.get("cover").and_then(|c| c.as_str()))
+        .unwrap_or("")
+        .to_string();
+    Json(serde_json::json!({
+        "id": id,
+        "name": name,
+        "created_at": created_at,
+        "track_count": tracks.len(),
+        "cover": cover,
+        "tracks": tracks,
+    }))
+    .into_response()
+}
+
+/// POST /api/playlists {"name": "..."} — create an empty playlist.
+async fn api_playlist_create(
+    State(s): State<AppState>,
+    Json(b): Json<PlaylistBody>,
+) -> impl IntoResponse {
+    let Some(name) = clean_playlist_name(&b.name) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let db = s.db.lock().unwrap();
+    db.execute(
+        "INSERT INTO playlists (name, created_at, updated_at)
+         VALUES (?1, strftime('%s','now'), strftime('%s','now'))",
+        [&name],
+    )
+    .ok();
+    let id = db.last_insert_rowid();
+    Json(serde_json::json!({
+        "id": id, "name": name, "track_count": 0,
+        "cover": "", "created_at": now_unix(),
+    }))
+    .into_response()
+}
+
+/// PATCH /api/playlists/:id {"name": "..."} — rename a playlist.
+async fn api_playlist_rename(
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<PlaylistBody>,
+) -> impl IntoResponse {
+    let Some(name) = clean_playlist_name(&b.name) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let n = s
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE playlists SET name = ?1, updated_at = strftime('%s','now')
+             WHERE id = ?2",
+            rusqlite::params![name, id],
+        )
+        .unwrap_or(0);
+    if n == 0 {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    Json(serde_json::json!({ "id": id, "name": name })).into_response()
+}
+
+/// DELETE /api/playlists/:id — remove a playlist and its track list.
+async fn api_playlist_delete(State(s): State<AppState>, Path(id): Path<i64>) -> impl IntoResponse {
+    let db = s.db.lock().unwrap();
+    let n = db
+        .execute("DELETE FROM playlists WHERE id = ?1", [id])
+        .unwrap_or(0);
+    if n == 0 {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    db.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?1", [id])
+        .ok();
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// POST /api/playlists/:id/tracks — append a song to a playlist.
+/// Duplicate keys are ignored (idempotent add from a double tap).
+async fn api_playlist_add_track(
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Json(b): Json<PlaylistTrackBody>,
+) -> impl IntoResponse {
+    let key = b.key.trim();
+    let valid = key
+        .strip_prefix("dz:")
+        .or_else(|| key.strip_prefix("db:"))
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    if !valid || b.title.trim().is_empty() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let db = s.db.lock().unwrap();
+    let exists: bool = db
+        .query_row("SELECT 1 FROM playlists WHERE id = ?1", [id], |_| Ok(()))
+        .is_ok();
+    if !exists {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let position: i64 = db
+        .query_row(
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM playlist_tracks
+             WHERE playlist_id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .unwrap_or(1);
+    let added = db
+        .execute(
+            "INSERT OR IGNORE INTO playlist_tracks
+             (playlist_id, key, title, artist, album, cover, duration, position, added_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,strftime('%s','now'))",
+            rusqlite::params![
+                id,
+                key,
+                b.title.trim(),
+                b.artist,
+                b.album,
+                b.cover,
+                b.duration,
+                position
+            ],
+        )
+        .unwrap_or(0);
+    db.execute(
+        "UPDATE playlists SET updated_at = strftime('%s','now') WHERE id = ?1",
+        [id],
+    )
+    .ok();
+    Json(serde_json::json!({ "added": added > 0 })).into_response()
+}
+
+/// DELETE /api/playlists/:id/tracks?key=dz:123 — remove one song.
+async fn api_playlist_remove_track(
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Query(q): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let Some(key) = q.get("key").filter(|k| !k.trim().is_empty()) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let db = s.db.lock().unwrap();
+    db.execute(
+        "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND key = ?2",
+        rusqlite::params![id, key],
+    )
+    .ok();
+    db.execute(
+        "UPDATE playlists SET updated_at = strftime('%s','now') WHERE id = ?1",
+        [id],
+    )
+    .ok();
+    StatusCode::NO_CONTENT.into_response()
+}
+
 /// DELETE /api/track/:id — delete a downloaded track: audio file, library
 /// row, its `db:<id>` like, the cached Deezer->YouTube match and the
 /// download job history.
@@ -2862,6 +3432,12 @@ async fn api_delete_track(State(s): State<AppState>, Path(id): Path<i64>) -> imp
         db.execute("DELETE FROM tracks WHERE id = ?1", [id]).ok();
         db.execute("DELETE FROM liked WHERE key = ?1", [format!("db:{id}")])
             .ok();
+        // playlist rows would otherwise point at a file that no longer exists
+        db.execute(
+            "DELETE FROM playlist_tracks WHERE key = ?1",
+            [format!("db:{id}")],
+        )
+        .ok();
     }
     StatusCode::NO_CONTENT.into_response()
 }
@@ -2982,7 +3558,7 @@ async fn api_library(State(s): State<AppState>) -> impl IntoResponse {
         .db
         .lock()
         .unwrap()
-        .prepare("SELECT id, title, artist, album, duration, video_id, COALESCE(cover_url,''), COALESCE(deezer_id,0) FROM tracks ORDER BY id")
+        .prepare("SELECT id, title, artist, album, duration, video_id, COALESCE(cover_url,''), COALESCE(deezer_id,0), COALESCE(album_id,0), COALESCE(album_tracks,0) FROM tracks ORDER BY id")
         .map(|mut st| {
             st.query_map([], |r| {
                 let id: i64 = r.get(0)?;
@@ -2995,6 +3571,8 @@ async fn api_library(State(s): State<AppState>) -> impl IntoResponse {
                     "video_id": r.get::<_, String>(5)?,
                     "cover": r.get::<_, String>(6)?,
                     "deezer_id": r.get::<_, i64>(7)?,
+                    "album_id": r.get::<_, i64>(8)?,
+                    "album_tracks": r.get::<_, i64>(9)?,
                     "stream": format!("/track/{id}"),
                     "cover_url": format!("/cover/{id}"),
                 }))
@@ -3011,17 +3589,31 @@ async fn api_library(State(s): State<AppState>) -> impl IntoResponse {
 /// refreshes library + liked artist strings from the per-track endpoint.
 /// Best-effort, concurrent; returns how many rows changed.
 async fn api_refresh_artists(State(s): State<AppState>) -> impl IntoResponse {
-    let tracks: Vec<(i64, String, i64)> =
-        s.db.lock()
-            .unwrap()
-            .prepare("SELECT id, artist, deezer_id FROM tracks WHERE deezer_id != 0")
-            .map(|mut st| {
-                st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-                    .unwrap()
-                    .filter_map(|r| r.ok())
-                    .collect()
+    // album_id / album_tracks ride along so this same pass backfills album
+    // identity for rows downloaded before album tracking existed.
+    let tracks: Vec<(i64, String, i64, i64, i64)> = s
+        .db
+        .lock()
+        .unwrap()
+        .prepare(
+            "SELECT id, artist, deezer_id, COALESCE(album_id,0), COALESCE(album_tracks,0)
+             FROM tracks WHERE deezer_id != 0",
+        )
+        .map(|mut st| {
+            st.query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                ))
             })
-            .unwrap_or_default();
+            .unwrap()
+            .filter_map(|r| r.ok())
+            .collect()
+        })
+        .unwrap_or_default();
     let liked: Vec<(String, String)> =
         s.db.lock()
             .unwrap()
@@ -3041,7 +3633,7 @@ async fn api_refresh_artists(State(s): State<AppState>) -> impl IntoResponse {
         Like(String),
     }
     let mut set = tokio::task::JoinSet::new();
-    for (id, _stored, dz) in &tracks {
+    for (id, _stored, dz, _album_id, _album_tracks) in &tracks {
         let http = s.http.clone();
         let id = *id;
         let dz = *dz as u64;
@@ -3052,7 +3644,10 @@ async fn api_refresh_artists(State(s): State<AppState>) -> impl IntoResponse {
                 .send()
                 .await;
             let full = match res {
-                Ok(r) => r.json::<DzTrack>().await.ok().map(|t| display_artists(&t)),
+                Ok(r) => r.json::<DzTrack>().await.ok().map(|t| {
+                    let album_id = t.album.id as i64;
+                    (display_artists(&t), album_id)
+                }),
                 Err(_) => None,
             };
             (Target::Track(id), full)
@@ -3073,17 +3668,19 @@ async fn api_refresh_artists(State(s): State<AppState>) -> impl IntoResponse {
                 Ok(r) => r.json::<DzTrack>().await.ok().map(|t| display_artists(&t)),
                 Err(_) => None,
             };
-            (Target::Like(key), full)
+            (Target::Like(key), full.map(|artist| (artist, 0i64)))
         });
     }
     let mut track_updates: Vec<(i64, String)> = Vec::new();
     let mut like_updates: Vec<(String, String)> = Vec::new();
+    // (track id, album id) rows still missing album identity
+    let mut album_updates: Vec<(i64, i64)> = Vec::new();
     let stored_of = |t: &Target| -> Option<&str> {
         match t {
             Target::Track(id) => tracks
                 .iter()
-                .find(|(i, _, _)| i == id)
-                .map(|(_, a, _)| a.as_str()),
+                .find(|(i, _, _, _, _)| i == id)
+                .map(|(_, a, _, _, _)| a.as_str()),
             Target::Like(k) => liked
                 .iter()
                 .find(|(kk, _)| kk == k)
@@ -3091,16 +3688,53 @@ async fn api_refresh_artists(State(s): State<AppState>) -> impl IntoResponse {
         }
     };
     while let Some(res) = set.join_next().await {
-        let Ok((target, Some(full))) = res else {
+        let Ok((target, Some((full, album_id)))) = res else {
             continue;
         };
         if stored_of(&target) != Some(full.as_str()) {
-            match target {
-                Target::Track(id) => track_updates.push((id, full)),
-                Target::Like(key) => like_updates.push((key, full)),
+            match &target {
+                Target::Track(id) => track_updates.push((*id, full.clone())),
+                Target::Like(key) => like_updates.push((key.clone(), full.clone())),
+            }
+        }
+        if let Target::Track(id) = target {
+            if album_id > 0 {
+                let needs_album = tracks
+                    .iter()
+                    .find(|(i, _, _, _, _)| *i == id)
+                    .is_some_and(|(_, _, _, aid, at)| *aid == 0 || *at == 0);
+                if needs_album {
+                    album_updates.push((id, album_id));
+                }
             }
         }
     }
+    // Second pass: learn each missing album's track total, cached per album
+    // within this run so a whole album costs one extra Deezer call.
+    let mut album_counts: HashMap<i64, i64> = HashMap::new();
+    for (_, _, _, aid, at) in &tracks {
+        if *aid > 0 && *at > 0 {
+            album_counts.entry(*aid).or_insert(*at);
+        }
+    }
+    let needed: std::collections::HashSet<i64> = album_updates
+        .iter()
+        .map(|(_, aid)| *aid)
+        .filter(|aid| !album_counts.contains_key(aid))
+        .collect();
+    let mut count_set = tokio::task::JoinSet::new();
+    for aid in needed {
+        let http = s.http.clone();
+        count_set.spawn(async move { (aid, album_track_count(&http, aid as u64).await) });
+    }
+    while let Some(res) = count_set.join_next().await {
+        if let Ok((aid, n)) = res {
+            if n > 0 {
+                album_counts.insert(aid, n);
+            }
+        }
+    }
+    let mut albums_updated = 0usize;
     {
         let db = s.db.lock().unwrap();
         for (id, artist) in &track_updates {
@@ -3117,10 +3751,21 @@ async fn api_refresh_artists(State(s): State<AppState>) -> impl IntoResponse {
             )
             .ok();
         }
+        for (id, album_id) in &album_updates {
+            if let Some(total) = album_counts.get(album_id) {
+                db.execute(
+                    "UPDATE tracks SET album_id = ?1, album_tracks = ?2 WHERE id = ?3",
+                    rusqlite::params![album_id, total, id],
+                )
+                .ok();
+                albums_updated += 1;
+            }
+        }
     }
     Json(serde_json::json!({
         "tracks_updated": track_updates.len(),
         "likes_updated": like_updates.len(),
+        "albums_updated": albums_updated,
     }))
     .into_response()
 }
@@ -3157,6 +3802,95 @@ async fn api_search(
                     "album": t.album.title,
                     "duration": t.duration,
                     "cover": t.album.cover_big,
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
+}
+
+/// GET /api/search-albums?q=... — Deezer album search, returns up to 6 albums.
+async fn api_search_albums(
+    State(s): State<AppState>,
+    Query(q): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let query = q.get("q").cloned().unwrap_or_default();
+    if query.trim().is_empty() {
+        return Json(Vec::<serde_json::Value>::new()).into_response();
+    }
+    let Ok(resp) = s
+        .http
+        .get("https://api.deezer.com/search/album")
+        .query(&[("q", &query), ("limit", &"6".to_string())])
+        .send()
+        .await
+    else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let Ok(body): Result<serde_json::Value, _> = resp.json().await else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let albums = body["data"].as_array().cloned().unwrap_or_default();
+    Json(
+        albums
+            .into_iter()
+            .take(6)
+            .map(|a| {
+                let cover = a["cover_big"]
+                    .as_str()
+                    .or_else(|| a["cover_medium"].as_str())
+                    .or_else(|| a["cover"].as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let artist = a["artist"]["name"].as_str().unwrap_or("").to_string();
+                serde_json::json!({
+                    "id": a["id"].as_u64().unwrap_or(0),
+                    "title": a["title"].as_str().unwrap_or(""),
+                    "artist": artist,
+                    "cover": cover,
+                    "nb_tracks": a["nb_tracks"].as_u64().unwrap_or(0),
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
+}
+
+/// GET /api/album-tracks/:id — Deezer album tracks as search-hit shapes (for preview).
+async fn api_album_tracks(
+    Path(id): Path<u64>,
+    State(s): State<AppState>,
+) -> impl IntoResponse {
+    let Ok(resp) = s
+        .http
+        .get(format!("https://api.deezer.com/album/{id}"))
+        .send()
+        .await
+    else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let Ok(body): Result<serde_json::Value, _> = resp.json().await else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let album_title = body["title"].as_str().unwrap_or("");
+    let album_cover = body["cover_big"]
+        .as_str()
+        .or_else(|| body["cover_medium"].as_str())
+        .unwrap_or("");
+    let album_artist = body["artist"]["name"].as_str().unwrap_or("");
+    let tracks = body["tracks"]["data"].as_array().cloned().unwrap_or_default();
+    Json(
+        tracks
+            .into_iter()
+            .map(|t| {
+                let artist = t["artist"]["name"].as_str().unwrap_or(album_artist);
+                serde_json::json!({
+                    "dz": t["id"].as_u64().unwrap_or(0),
+                    "title": t["title"].as_str().unwrap_or(""),
+                    "artist": artist,
+                    "album": album_title,
+                    "duration": t["duration"].as_u64().unwrap_or(0),
+                    "cover": album_cover,
                 })
             })
             .collect::<Vec<_>>(),
@@ -3934,8 +4668,23 @@ async fn serve(backend: Backend, port: u16) -> anyhow::Result<()> {
         .route("/api/downloader/recheck", post(api_downloader_recheck))
         .route("/api/downloader/runtime", post(api_downloader_runtime))
         .route("/api/suggest", get(api_suggest))
+        .route("/api/trending-playlists", get(api_trending_playlists))
+        .route("/api/trending-albums", get(api_trending_albums))
+        .route("/api/enqueue-album/:id", post(api_enqueue_album))
+        .route("/api/deezer-playlist/:id", get(api_deezer_playlist))
         .route("/api/likes", get(api_likes))
         .route("/api/like", post(api_like).delete(api_unlike))
+        .route("/api/playlists", get(api_playlists).post(api_playlist_create))
+        .route(
+            "/api/playlists/:id",
+            get(api_playlist_get)
+                .patch(api_playlist_rename)
+                .delete(api_playlist_delete),
+        )
+        .route(
+            "/api/playlists/:id/tracks",
+            post(api_playlist_add_track).delete(api_playlist_remove_track),
+        )
         .route("/api/track/:id", delete(api_delete_track))
         .route("/api/auth/device", post(api_auth_device))
         .route("/api/auth/status", get(api_auth_status))
@@ -3948,6 +4697,8 @@ async fn serve(backend: Backend, port: u16) -> anyhow::Result<()> {
         .route("/api/library", get(api_library))
         .route("/api/library/refresh-artists", post(api_refresh_artists))
         .route("/api/search", get(api_search))
+        .route("/api/search-albums", get(api_search_albums))
+        .route("/api/album-tracks/:id", get(api_album_tracks))
         .route("/api/autocomplete", get(api_autocomplete))
         .route("/api/resolve", get(api_resolve))
         .route("/api/lyrics", get(api_lyrics))
@@ -4537,13 +5288,16 @@ pub async fn single_shot(query: &str) -> anyhow::Result<()> {
     let cover = reqwest::get(&t.album.cover_big).await?.bytes().await?;
     tag_file(&path, t, &cover)?;
 
+    let album_id = t.album.id as i64;
+    let album_tracks = album_track_count(&reqwest::Client::new(), t.album.id).await;
     db.lock().unwrap().execute(
-        "INSERT INTO tracks (title, artist, album, duration, video_id, path, cover_url, deezer_id)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+        "INSERT INTO tracks (title, artist, album, duration, video_id, path, cover_url, deezer_id, album_id, album_tracks)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
          ON CONFLICT(video_id) DO UPDATE SET
            title=excluded.title, artist=excluded.artist, album=excluded.album,
            duration=excluded.duration, path=excluded.path,
-           cover_url=excluded.cover_url, deezer_id=excluded.deezer_id",
+           cover_url=excluded.cover_url, deezer_id=excluded.deezer_id,
+           album_id=excluded.album_id, album_tracks=excluded.album_tracks",
         (
             &t.title,
             &t.artist.name,
@@ -4553,6 +5307,8 @@ pub async fn single_shot(query: &str) -> anyhow::Result<()> {
             &path,
             &t.album.cover_big,
             t.id as i64,
+            album_id,
+            album_tracks,
         ),
     )?;
 
@@ -4725,6 +5481,7 @@ mod downloader_tests {
                 name: artist.to_string(),
             },
             album: DzAlbum {
+                id: 1,
                 title: "Album".to_string(),
                 cover_big: String::new(),
             },

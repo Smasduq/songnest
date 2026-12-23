@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
-import { Search, Settings, X } from "lucide-react";
+import { Download, Search, Settings, X } from "lucide-react";
 import { SettingsPanel } from "@/components/settings-panel";
 import {
   SearchSuggestDropdown,
@@ -25,7 +25,7 @@ export function loadTheme(): Theme {
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(loadTheme);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     function apply() {
       const dark = theme === "dark" || (theme === "system" && mq.matches);
@@ -51,9 +51,10 @@ export function Header({
   onOpenDiagnostics,
   accountEmail,
   onOpenAccount,
-  onOpenUpdates,
   className,
   page,
+  downloadCount = 0,
+  downloadProgress = 0,
 }: {
   theme: Theme;
   onPickTheme: (t: Theme) => void;
@@ -66,9 +67,10 @@ export function Header({
   onOpenDiagnostics: () => void;
   accountEmail: string | null;
   onOpenAccount: () => void;
-  onOpenUpdates: () => void;
   className?: string;
   page?: Page;
+  downloadCount?: number;
+  downloadProgress?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -149,7 +151,7 @@ export function Header({
   return (
     <header
       id="app-header"
-      className={`relative z-50 hidden h-14 flex-shrink-0 items-center gap-3 bg-card px-4 md:flex ${className ?? ""}`}
+      className={`apple-glass-header relative z-50 hidden h-14 flex-shrink-0 items-center gap-3 px-4 md:flex ${className ?? ""}`}
     >
       {page !== "search" && (
         <span className="w-[104px] flex-shrink-0 overflow-hidden" aria-hidden={overlaid}>
@@ -295,7 +297,52 @@ export function Header({
         )}
       </form>
       {page !== "search" && (
-        <div ref={menuRef} className="relative ml-auto flex-shrink-0">
+        <div ref={menuRef} className="relative ml-auto flex flex-shrink-0 items-center gap-1.5">
+          <div className="relative flex h-9 w-9 items-center justify-center">
+            {downloadCount > 0 && (
+              <svg
+                className="absolute inset-0 -rotate-90"
+                viewBox="0 0 36 36"
+                aria-hidden
+              >
+                <circle
+                  cx="18"
+                  cy="18"
+                  r="15.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  className="text-foreground/10"
+                />
+                <circle
+                  cx="18"
+                  cy="18"
+                  r="15.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  className="text-primary transition-[stroke-dashoffset] duration-300"
+                  strokeDasharray={2 * Math.PI * 15.5}
+                  strokeDashoffset={
+                    2 * Math.PI * 15.5 * (1 - downloadProgress / 100)
+                  }
+                />
+              </svg>
+            )}
+            <Download
+              className={`h-4 w-4 ${
+                downloadCount > 0
+                  ? "text-primary"
+                  : "text-muted-foreground"
+              }`}
+            />
+            {downloadCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground">
+                {downloadCount}
+              </span>
+            )}
+          </div>
           <button
             type="button"
             aria-label="Open settings"
@@ -330,10 +377,6 @@ export function Header({
                   onOpenDiagnostics={() => {
                     setOpen(false);
                     onOpenDiagnostics();
-                  }}
-                  onOpenUpdates={() => {
-                    setOpen(false);
-                    onOpenUpdates();
                   }}
                 />
               </motion.div>

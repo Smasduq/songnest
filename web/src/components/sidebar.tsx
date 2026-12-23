@@ -1,13 +1,32 @@
-import { CircleUserRound, Download, Heart, Home, Library, ListMusic, Search, Wrench } from "lucide-react";
+import {
+  CircleUserRound,
+  Disc3,
+  Heart,
+  Home,
+  Library,
+  ListMusic,
+  Search,
+  Wrench,
+} from "lucide-react";
 
-export type Page = "home" | "library" | "liked" | "playlists" | "search" | "lyrics" | "diagnostics" | "profile" | "update";
+export type Page =
+  | "home"
+  | "library"
+  | "albums"
+  | "playlists"
+  | "liked"
+  | "search"
+  | "lyrics"
+  | "diagnostics"
+  | "profile"
+  | "update";
 
 interface Props {
   page: Page;
   onNavigate: (page: Page) => void;
   libraryCount: number;
   likedCount: number;
-  playlistsCount: number;
+  playlistCount: number;
   accountEmail: string | null;
   onOpenAccount: () => void;
 }
@@ -24,7 +43,7 @@ export function Sidebar({
   onNavigate,
   libraryCount,
   likedCount,
-  playlistsCount,
+  playlistCount,
   accountEmail,
   onOpenAccount,
 }: Props) {
@@ -49,6 +68,23 @@ export function Sidebar({
       </button>
       <button
         type="button"
+        onClick={() => onNavigate("albums")}
+        className={linkCls(page === "albums")}
+      >
+        <Disc3 className="h-4 w-4" />
+        Albums
+      </button>
+      <button
+        type="button"
+        onClick={() => onNavigate("playlists")}
+        className={linkCls(page === "playlists")}
+      >
+        <ListMusic className="h-4 w-4" />
+        Playlists
+        <span className="ml-auto text-xs text-muted-foreground">{playlistCount}</span>
+      </button>
+      <button
+        type="button"
         onClick={() => onNavigate("liked")}
         className={linkCls(page === "liked")}
       >
@@ -58,28 +94,11 @@ export function Sidebar({
       </button>
       <button
         type="button"
-        onClick={() => onNavigate("playlists")}
-        className={linkCls(page === "playlists")}
-      >
-        <ListMusic className="h-4 w-4" />
-        Playlists
-        <span className="ml-auto text-xs text-muted-foreground">{playlistsCount}</span>
-      </button>
-      <button
-        type="button"
         onClick={() => onNavigate("diagnostics")}
         className={linkCls(page === "diagnostics")}
       >
         <Wrench className="h-4 w-4" />
         Diagnostics
-      </button>
-      <button
-        type="button"
-        onClick={() => onNavigate("update")}
-        className={linkCls(page === "update")}
-      >
-        <Download className="h-4 w-4" />
-        App updates
       </button>
       <button
         type="button"

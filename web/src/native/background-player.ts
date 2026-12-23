@@ -65,7 +65,7 @@ let booted = false;
  * iOS falls back to WebView audio only if its native player failed.
  */
 export function preferNativeTransport(): boolean {
-  return isPhoneApp() && (isAndroidApp() || !nativeFailed);
+  return isPhoneApp() && !nativeFailed;
 }
 
 /** True once the native mobile engine owns transport. */
@@ -102,7 +102,7 @@ export function nativeDuration(): number {
 /** Native path only inside the Tauri phone app — never desktop/browser. */
 function isPhoneApp(): boolean {
   if (typeof window === "undefined") return false;
-  if (!("__TAURI__" in window)) return false;
+  if (!("__TAURI__" in window || "__TAURI_INTERNALS__" in window)) return false;
   return /android|iphone|ipad/i.test(navigator.userAgent);
 }
 
@@ -215,7 +215,9 @@ async function doInit(): Promise<void> {
       );
       nativeActive = true;
       nativeReady = true;
-      applyAndroidState(await invoke<AndroidPlayerState>("plugin:player|get_state"));
+      invoke<AndroidPlayerState>("plugin:player|get_state")
+        .then(applyAndroidState)
+        .catch(() => {});
       ensurePositionPoll();
       return;
     }

@@ -29,7 +29,12 @@
 //! user can sign in either way. GitHub users have `password_hash = NULL`
 //! and cannot use `/auth/login` until they set a password (not implemented).
 
-use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
+use axum::{
+    Json,
+    extract::State,
+    http::StatusCode,
+    response::{Html, IntoResponse},
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -39,7 +44,9 @@ use crate::{
     password,
     routes::{
         auth::{TokenPair, issue_pair},
-        oauth_common::{urlencode, validate_redirect},
+        oauth_common::{
+            error_page, sign_state, success_page, urlencode, validate_redirect, verify_state,
+        },
     },
     username::current_username,
 };
@@ -47,6 +54,7 @@ use crate::{
 #[derive(Debug, Deserialize)]
 pub struct StartQuery {
     pub redirect_uri: String,
+    pub return_to: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -68,7 +76,19 @@ pub async fn start(
                 "github login is not configured",
             )))?;
     let redirect = validate_redirect(&query.redirect_uri)?;
-    let state_param = Uuid::new_v4().to_string().replace('-', "");
+    let state_param = if let Some(return_to) = &query.return_to {
+        let return_to = validate_redirect(return_to)?;
+        let secret = state
+            .config
+            .github_client_secret
+            .as_deref()
+            .ok_or(AppError::Auth(AuthError::InvalidInput(
+                "github login is not configured",
+            )))?;
+        sign_state(secret, &return_to, &redirect)
+    } else {
+        Uuid::new_v4().to_string().replace('-', "")
+    };
     let url = format!(
         "https://github.com/login/oauth/authorize?client_id={}&redirect_uri={}&scope=user%3Aemail&state={}",
         urlencode(&client_id),
@@ -375,6 +395,87 @@ async fn finish_github_login(
     }
     let username = current_username(&state.pool, id).await?;
     issue_pair(state, id, email, username, None).await
+}
+
+// ── Server-side callback (web-callback flow) ────────────────────────
+
+#[derive(Debug, Deserialize)]
+pub struct WebCallbackQuery {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+}
+
+/// `GET /auth/github/web-callback` — GitHub redirects here with
+/// `?code=…&state=…`. Exchanges the code, issues tokens, and returns
+/// HTML that bounces back to the app with tokens in a fragment.
+pub async fn web_callback(
+    State(state): State<AppState>,
+    axum::extract::Query(query): axum::extract::Query<WebCallbackQuery>,
+) -> Html<String> {
+    match web_callback_inner(state, query).await {
+        Ok(html) => html,
+        Err(msg) => Html(error_page(&msg)),
+    }
+}
+
+async fn web_callback_inner(
+    state: AppState,
+    query: WebCallbackQuery,
+) -> Result<Html<String>, String> {
+    if let Some(error) = &query.error {
+        return Err(if error == "access_denied" {
+            "Login was cancelled — close this page and try again.".into()
+        } else {
+            "Login failed — close this page and try again.".into()
+        });
+    }
+
+    let code = query.code.as_deref().unwrap_or("");
+    if code.is_empty() || code.len() > 512 {
+        return Err("Invalid login response — try again.".into());
+    }
+
+    let (client_id, client_secret) =
+        github_credentials(&state).map_err(|_| "GitHub login is not configured.".to_owned())?;
+
+    let state_str = query.state.as_deref().unwrap_or("");
+    let (return_to, redirect_uri) = verify_state(state_str, &client_secret)
+        .ok_or_else(|| "Invalid login state — try again.".to_owned())?;
+
+    let http = reqwest::Client::new();
+    let token_res: GitHubTokenResponse = http
+        .post("https://github.com/login/oauth/access_token")
+        .header("Accept", "application/json")
+        .json(&serde_json::json!({
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "code": code,
+            "redirect_uri": redirect_uri,
+        }))
+        .send()
+        .await
+        .map_err(|_| "Couldn't reach GitHub — try again.".to_owned())?
+        .json()
+        .await
+        .map_err(|_| "Couldn't complete sign-in — try again.".to_owned())?;
+
+    let access = match (token_res.access_token, token_res.error) {
+        (Some(token), _) if !token.is_empty() => token,
+        _ => return Err("GitHub login was denied — try again.".into()),
+    };
+
+    let (gh_id, gh_login, email) = github_identity(&http, &access)
+        .await
+        .map_err(|_| "Couldn't get your GitHub profile — try again.".to_owned())?;
+
+    let pair = find_or_create_github_user(&state, gh_id, gh_login.as_deref(), &email)
+        .await
+        .map_err(|_| "Couldn't create your account — try again.".to_owned())?;
+
+    let pair_json =
+        serde_json::to_string(&pair).map_err(|_| "Internal error — try again.".to_owned())?;
+    Ok(Html(success_page(&return_to, &pair_json)))
 }
 
 #[derive(Debug, Deserialize)]

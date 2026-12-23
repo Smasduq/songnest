@@ -62,8 +62,16 @@ fn auth_router(state: &AppState) -> Router<AppState> {
         .route("/auth/logout", post(routes::auth::logout))
         .route("/auth/github/start", get(routes::github::start))
         .route("/auth/github/callback", post(routes::github::callback))
+        .route(
+            "/auth/github/web-callback",
+            get(routes::github::web_callback),
+        )
         .route("/auth/google/start", get(routes::google::start))
         .route("/auth/google/callback", post(routes::google::callback))
+        .route(
+            "/auth/google/web-callback",
+            get(routes::google::web_callback),
+        )
         .layer(RateLimitLayer::new(
             state.config.auth_per_minute.max(1) as u32,
             Duration::from_secs(60),

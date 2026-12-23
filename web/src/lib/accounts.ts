@@ -298,14 +298,17 @@ const OAUTH_PROVIDER_KEY = "songnest-oauth-provider";
 
 export type OAuthProvider = "github" | "google";
 
-/** True inside the Tauri bundle (desktop or mobile), where the webview
- *  origin is app-internal and OAuth must use the loopback flow.
+/** True inside the Tauri bundle on DESKTOP, where the loopback OAuth
+ *  flow works (the app stays running when the system browser opens).
  *
- *  Checks the v1 and v2 bridge globals AND the bundle origins themselves:
- *  depending on `withGlobalTauri`, `__TAURI__` may be absent while the app
- *  is still native — but the origin never lies. */
+ *  Mobile Tauri apps are excluded: Android suspends the app when the
+ *  system browser takes focus, so the loopback TCP listener never
+ *  receives the callback. Mobile uses the web-style redirect flow
+ *  instead (navigates the WebView to the provider, provider redirects
+ *  back to the WebView origin). */
 function isNativeApp(): boolean {
   if (typeof window === "undefined") return false;
+  if (/android|iphone|ipad/i.test(navigator.userAgent)) return false;
   if ("__TAURI__" in window || "__TAURI_INTERNALS__" in window) return true;
   if (window.location.protocol === "tauri:") return true;
   return window.location.hostname === "tauri.localhost";
@@ -486,24 +489,63 @@ export function githubRedirectUri(): string {
   return oauthRedirectUri();
 }
 
-/** Start GitHub login via redirect (see startOAuthLogin). In the native
- *  app this completes the loopback flow and resolves with the session;
- *  on the web it navigates away and resolves null. */
+/** Start GitHub login. Desktop uses the loopback flow; everything else
+ *  uses the server-side callback (same approach as Google). */
 export async function startGithubLogin(): Promise<Session | null> {
   if (isNativeApp()) return startNativeOAuthLogin("github");
-  await startOAuthLogin("github");
+  await startServerCallbackLogin("github");
   return null;
 }
 
-/** Start Google login (see startOAuthLogin). In the native app this
- *  completes the loopback flow and resolves with the session; on the
- *  web it navigates away and resolves null. */
+/** Start Google login. Desktop uses the loopback flow; everything else
+ *  (mobile WebView, Tauri production, dev browser) uses the server-side
+ *  callback so only `http://localhost:<port>` needs registering with
+ *  Google — `http://tauri.localhost` is never used as a redirect URI. */
 export async function startGoogleLogin(
   onStep?: (step: string) => void
 ): Promise<Session | null> {
   if (isNativeApp()) return startNativeOAuthLogin("google", onStep);
-  await startOAuthLogin("google");
+  await startServerCallbackLogin("google");
   return null;
+}
+
+/** Server-side callback flow: the accounts server receives the Google
+ *  redirect, exchanges the code, and bounces the user back to the app
+ *  with tokens in a URL fragment (`#songnest_auth=…`). */
+async function startServerCallbackLogin(provider: OAuthProvider): Promise<void> {
+  const serverUrl = getAccountsUrl();
+  const redirectUri = `${serverUrl}/auth/${provider}/web-callback`;
+  const returnTo = `${window.location.origin}/`;
+  const { status, json } = await request(
+    `/auth/${provider}/start?redirect_uri=${encodeURIComponent(redirectUri)}&return_to=${encodeURIComponent(returnTo)}`,
+    { method: "GET" },
+  );
+  if (status !== 200) {
+    return failFor(status, json, "Login isn't available right now.");
+  }
+  const url = (json as { authorize_url?: string }).authorize_url;
+  if (typeof url !== "string" || url === "") {
+    throw new AccountsError("server", "Login isn't available right now.");
+  }
+  window.location.href = url;
+}
+
+/** Store tokens delivered via the server-side callback fragment
+ *  (`#songnest_auth=…`). */
+export async function finishServerCallback(raw: string): Promise<Session> {
+  const data = JSON.parse(raw) as {
+    user: { id: string; email: string };
+    access_token: string;
+    refresh_token: string;
+    expires_in: number;
+  };
+  return storeSession(
+    data.user.id,
+    data.user.email,
+    data.access_token,
+    data.refresh_token,
+    data.expires_in,
+  );
 }
 
 /** Device-flow session from `POST /auth/github/device/start`. */

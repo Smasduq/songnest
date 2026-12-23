@@ -38,6 +38,10 @@ export interface Song {
   streamUrl: string;
   /** Deezer id when known (search hits, library rows); null otherwise. */
   deezerId?: number | null;
+  /** Deezer album id + total track count (library rows); albums only count
+   *  as downloaded once every track is present. */
+  albumId?: number | null;
+  albumTracks?: number;
 }
 
 interface LibraryRow {
@@ -50,6 +54,8 @@ interface LibraryRow {
   stream: string;
   cover_url: string;
   deezer_id: number;
+  album_id: number;
+  album_tracks: number;
 }
 
 export interface SearchHit {
@@ -96,6 +102,8 @@ export async function fetchLibrary(): Promise<Song[]> {
       `${apiBase()}${t.stream}`
     ),
     deezerId: t.deezer_id || null,
+    albumId: t.album_id || null,
+    albumTracks: t.album_tracks || 0,
   }));
 }
 
@@ -112,6 +120,26 @@ export async function deleteTrack(dbId: number): Promise<void> {
 export async function searchSongs(q: string): Promise<SearchHit[]> {
   const r = await fetch(`${apiBase()}/api/search?q=${encodeURIComponent(q)}`);
   if (!r.ok) throw new Error(`search: ${r.status}`);
+  return (await r.json()) as SearchHit[];
+}
+
+export interface AlbumSearchHit {
+  id: number;
+  title: string;
+  artist: string;
+  cover: string;
+  nb_tracks: number;
+}
+
+export async function searchAlbums(q: string): Promise<AlbumSearchHit[]> {
+  const r = await fetch(`${apiBase()}/api/search-albums?q=${encodeURIComponent(q)}`);
+  if (!r.ok) throw new Error(`search-albums: ${r.status}`);
+  return (await r.json()) as AlbumSearchHit[];
+}
+
+export async function fetchAlbumTracks(id: number): Promise<SearchHit[]> {
+  const r = await fetch(`${apiBase()}/api/album-tracks/${id}`);
+  if (!r.ok) throw new Error(`album-tracks: ${r.status}`);
   return (await r.json()) as SearchHit[];
 }
 
@@ -172,6 +200,56 @@ export async function fetchSuggestions(): Promise<SearchHit[]> {
   return (await r.json()) as SearchHit[];
 }
 
+export interface TrendingPlaylist {
+  id: number;
+  title: string;
+  creator: string;
+  cover: string;
+  track_count: number;
+  link: string;
+}
+
+/** Deezer chart playlists for the home recommendations. */
+export async function fetchTrendingPlaylists(): Promise<TrendingPlaylist[]> {
+  const r = await fetch(`${apiBase()}/api/trending-playlists`);
+  if (!r.ok) throw new Error(`trending playlists: ${r.status}`);
+  return (await r.json()) as TrendingPlaylist[];
+}
+
+/** Tracks of one Deezer playlist, shaped like search hits. */
+export async function fetchDeezerPlaylistTracks(
+  id: number
+): Promise<SearchHit[]> {
+  const r = await fetch(`${apiBase()}/api/deezer-playlist/${id}`);
+  if (!r.ok) throw new Error(`playlist tracks: ${r.status}`);
+  return (await r.json()) as SearchHit[];
+}
+
+export interface TrendingAlbum {
+  id: number;
+  title: string;
+  artist: string;
+  cover: string;
+}
+
+/** Deezer chart albums for the home page's "New albums" suggestions. */
+export async function fetchTrendingAlbums(): Promise<TrendingAlbum[]> {
+  const r = await fetch(`${apiBase()}/api/trending-albums`);
+  if (!r.ok) throw new Error(`trending albums: ${r.status}`);
+  return (await r.json()) as TrendingAlbum[];
+}
+
+/** Queue every track of a Deezer album that isn't already downloaded. */
+export async function enqueueAlbum(
+  id: number
+): Promise<{ enqueued: number; total: number }> {
+  const r = await fetch(`${apiBase()}/api/enqueue-album/${id}`, {
+    method: "POST",
+  });
+  if (!r.ok) throw new Error(`enqueue album: ${r.status}`);
+  return (await r.json()) as { enqueued: number; total: number };
+}
+
 export async function fetchLikes(): Promise<Set<string>> {
   const r = await fetch(`${apiBase()}/api/likes`);
   if (!r.ok) throw new Error(`likes: ${r.status}`);
@@ -193,16 +271,22 @@ export async function fetchLikedRows(): Promise<LikedRow[]> {
   return (await r.json()) as LikedRow[];
 }
 
-/** One-time self-heal: refresh stale single-artist rows to full credits. */
+/** One-time self-heal: refresh stale single-artist rows to full credits and
+ *  backfill album identity for rows downloaded before album tracking. */
 export async function refreshArtists(): Promise<{
   tracks_updated: number;
   likes_updated: number;
+  albums_updated: number;
 }> {
   const r = await fetch(`${apiBase()}/api/library/refresh-artists`, {
     method: "POST",
   });
   if (!r.ok) throw new Error(`refresh-artists: ${r.status}`);
-  return (await r.json()) as { tracks_updated: number; likes_updated: number };
+  return (await r.json()) as {
+    tracks_updated: number;
+    likes_updated: number;
+    albums_updated: number;
+  };
 }
 
 export async function setLiked(
@@ -231,6 +315,138 @@ export async function setLiked(
     );
     if (!r.ok) throw new Error(`unlike: ${r.status}`);
   }
+}
+
+export interface PlaylistSummary {
+  id: number;
+  name: string;
+  track_count: number;
+  cover: string;
+  created_at: number;
+}
+
+export interface PlaylistTrack {
+  key: string;
+  title: string;
+  artist: string;
+  album: string;
+  cover: string;
+  duration: number;
+}
+
+export interface Playlist extends PlaylistSummary {
+  tracks: PlaylistTrack[];
+}
+
+export async function fetchPlaylists(): Promise<PlaylistSummary[]> {
+  const r = await fetch(`${apiBase()}/api/playlists`);
+  if (!r.ok) throw new Error(`playlists: ${r.status}`);
+  return (await r.json()) as PlaylistSummary[];
+}
+
+export async function fetchPlaylist(id: number): Promise<Playlist> {
+  const r = await fetch(`${apiBase()}/api/playlists/${id}`);
+  if (!r.ok) throw new Error(`playlist: ${r.status}`);
+  return (await r.json()) as Playlist;
+}
+
+export async function createPlaylist(name: string): Promise<PlaylistSummary> {
+  const r = await fetch(`${apiBase()}/api/playlists`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!r.ok) throw new Error(`create playlist: ${r.status}`);
+  return (await r.json()) as PlaylistSummary;
+}
+
+export async function renamePlaylist(id: number, name: string): Promise<void> {
+  const r = await fetch(`${apiBase()}/api/playlists/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!r.ok) throw new Error(`rename playlist: ${r.status}`);
+}
+
+export async function deletePlaylist(id: number): Promise<void> {
+  const r = await fetch(`${apiBase()}/api/playlists/${id}`, {
+    method: "DELETE",
+  });
+  if (!r.ok && r.status !== 404) throw new Error(`delete playlist: ${r.status}`);
+}
+
+/** Append a song to a playlist. False when it was already there. */
+export async function addSongToPlaylist(
+  playlistId: number,
+  song: Song
+): Promise<boolean> {
+  const key = likeKeyFor(song);
+  if (key === null) throw new Error("song has no identity");
+  const r = await fetch(`${apiBase()}/api/playlists/${playlistId}/tracks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      key,
+      title: song.title,
+      artist: song.artist,
+      album: song.album,
+      cover: song.coverUrl,
+      duration: Math.round(song.duration),
+    }),
+  });
+  if (!r.ok) throw new Error(`add to playlist: ${r.status}`);
+  return ((await r.json()) as { added: boolean }).added;
+}
+
+export async function removeSongFromPlaylist(
+  playlistId: number,
+  key: string
+): Promise<void> {
+  const r = await fetch(
+    `${apiBase()}/api/playlists/${playlistId}/tracks?key=${encodeURIComponent(key)}`,
+    { method: "DELETE" }
+  );
+  if (!r.ok) throw new Error(`remove from playlist: ${r.status}`);
+}
+
+/** Rebuild a playable Song from a stored playlist row. */
+export function playlistTrackToSong(t: PlaylistTrack): Song {
+  const dz = /^dz:(\d+)$/.exec(t.key);
+  if (dz !== null) {
+    return {
+      id: `dz-${dz[1]}`,
+      title: t.title,
+      artist: t.artist,
+      album: t.album,
+      duration: t.duration,
+      coverUrl: t.cover,
+      streamUrl: "",
+      deezerId: Number(dz[1]),
+    };
+  }
+  const db = /^db:(\d+)$/.exec(t.key);
+  if (db !== null) {
+    return {
+      id: `db-${db[1]}`,
+      title: t.title,
+      artist: t.artist,
+      album: t.album,
+      duration: t.duration,
+      coverUrl: t.cover !== "" ? t.cover : `${apiBase()}/cover/${db[1]}`,
+      streamUrl: `${apiBase()}/track/${db[1]}`,
+      deezerId: null,
+    };
+  }
+  return {
+    id: t.key,
+    title: t.title,
+    artist: t.artist,
+    album: t.album,
+    duration: t.duration,
+    coverUrl: t.cover,
+    streamUrl: "",
+  };
 }
 
 /**
