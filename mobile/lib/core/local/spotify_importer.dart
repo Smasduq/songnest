@@ -334,6 +334,12 @@ int scoreDeezerCandidate(SpotifyTrackInfo sp, SearchHit dz) {
   return score;
 }
 
+typedef SpotifyProgressCallback = void Function(
+  int completed,
+  int total,
+  String currentTrack,
+);
+
 class SpotifyImporter {
   SpotifyImporter({
     required this.deezer,
@@ -346,12 +352,15 @@ class SpotifyImporter {
   Future<SpotifyPreviewResult> previewFromUrl(
     String url, {
     String? customName,
+    void Function(String status)? onStatus,
+    SpotifyProgressCallback? onProgress,
   }) async {
     var resolvedUrl = url.trim();
     var playlistId = extractSpotifyPlaylistId(resolvedUrl);
 
     final client = _clientFactory();
     try {
+      onStatus?.call('Fetching Spotify playlist...');
       if (playlistId == null && resolvedUrl.contains('spotify.link/')) {
         final req = http.Request('GET', Uri.parse(resolvedUrl))
           ..headers['User-Agent'] = _browserUa;
@@ -377,7 +386,8 @@ class SpotifyImporter {
       final name = (customName != null && customName.trim().isNotEmpty)
           ? customName.trim()
           : parsed.name;
-      final matched = await _matchAll(parsed.tracks);
+      onStatus?.call('Matching ${parsed.tracks.length} tracks...');
+      final matched = await _matchAll(parsed.tracks, onProgress: onProgress);
       return SpotifyPreviewResult(
         playlistName: name,
         coverUrl: parsed.coverUrl,
@@ -393,6 +403,8 @@ class SpotifyImporter {
   Future<SpotifyPreviewResult> previewFromCsv(
     String csvOrText, {
     String? customName,
+    void Function(String status)? onStatus,
+    SpotifyProgressCallback? onProgress,
   }) async {
     final tracks = parseCsvOrTextTracks(csvOrText);
     if (tracks.isEmpty) {
@@ -401,7 +413,8 @@ class SpotifyImporter {
     final name = (customName != null && customName.trim().isNotEmpty)
         ? customName.trim()
         : 'Imported Playlist';
-    final matched = await _matchAll(tracks);
+    onStatus?.call('Matching ${tracks.length} tracks...');
+    final matched = await _matchAll(tracks, onProgress: onProgress);
     return SpotifyPreviewResult(
       playlistName: name,
       coverUrl: '',
@@ -412,16 +425,23 @@ class SpotifyImporter {
   }
 
   Future<List<SpotifyPreviewItem>> _matchAll(
-    List<SpotifyTrackInfo> tracks,
-  ) async {
+    List<SpotifyTrackInfo> tracks, {
+    SpotifyProgressCallback? onProgress,
+  }) async {
     final out = List<SpotifyPreviewItem?>.filled(tracks.length, null);
+    var completed = 0;
     const batchSize = 5;
+    onProgress?.call(0, tracks.length, '');
     for (var start = 0; start < tracks.length; start += batchSize) {
       final end =
           (start + batchSize > tracks.length) ? tracks.length : start + batchSize;
       await Future.wait([
         for (var i = start; i < end; i++)
-          _matchSingle(tracks[i]).then((item) => out[i] = item),
+          _matchSingle(tracks[i]).then((item) {
+            out[i] = item;
+            completed++;
+            onProgress?.call(completed, tracks.length, tracks[i].title);
+          }),
       ]);
     }
     return out.whereType<SpotifyPreviewItem>().toList();

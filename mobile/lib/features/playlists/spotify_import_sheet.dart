@@ -12,6 +12,8 @@ import '../library/download_queue_controller.dart';
 import '../library/music_data_controller.dart';
 import 'playlists_controller.dart';
 
+enum _TrackFilter { all, matched, unmatched }
+
 /// Opens a bottom sheet letting the user import a Spotify playlist by URL
 /// (zero-config via public embed) or by Exportify CSV / plain-text track list.
 Future<int?> showSpotifyImportSheet(
@@ -52,6 +54,12 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
   String? _error;
   SpotifyPreviewResult? _preview;
 
+  String _statusText = '';
+  int _completed = 0;
+  int _total = 0;
+  String _currentTrack = '';
+  _TrackFilter _filter = _TrackFilter.all;
+
   @override
   void dispose() {
     _urlCtrl.dispose();
@@ -63,7 +71,11 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
   Future<void> _pasteClipboard() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text?.trim() ?? '';
-    if (text.isEmpty) return;
+    if (text.isEmpty) {
+      ref.read(toastProvider.notifier).show('Clipboard is empty');
+      return;
+    }
+    HapticFeedback.lightImpact();
     setState(() {
       if (_csvMode) {
         _csvCtrl.text = text;
@@ -72,14 +84,34 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
       }
       _error = null;
     });
+    if (!_csvMode && extractSpotifyPlaylistId(text) != null && !_loading) {
+      await _runPreview();
+    }
   }
 
   Future<void> _runPreview() async {
     FocusScope.of(context).unfocus();
+    final input = _csvMode ? _csvCtrl.text.trim() : _urlCtrl.text.trim();
+    if (input.isEmpty) {
+      setState(() {
+        _error = _csvMode
+            ? 'Paste a CSV export or track list first.'
+            : 'Paste a Spotify playlist URL first.';
+      });
+      return;
+    }
+    HapticFeedback.selectionClick();
     setState(() {
       _error = null;
       _preview = null;
       _loading = true;
+      _statusText = _csvMode
+          ? 'Reading track list...'
+          : 'Connecting to Spotify...';
+      _completed = 0;
+      _total = 0;
+      _currentTrack = '';
+      _filter = _TrackFilter.all;
     });
     try {
       final importer = SpotifyImporter(deezer: ref.read(deezerClientProvider));
@@ -87,18 +119,44 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
           ? await importer.previewFromCsv(
               _csvCtrl.text,
               customName: _nameCtrl.text,
+              onStatus: (s) {
+                if (mounted) setState(() => _statusText = s);
+              },
+              onProgress: (done, total, track) {
+                if (mounted) {
+                  setState(() {
+                    _completed = done;
+                    _total = total;
+                    _currentTrack = track;
+                  });
+                }
+              },
             )
           : await importer.previewFromUrl(
               _urlCtrl.text,
               customName: _nameCtrl.text,
+              onStatus: (s) {
+                if (mounted) setState(() => _statusText = s);
+              },
+              onProgress: (done, total, track) {
+                if (mounted) {
+                  setState(() {
+                    _completed = done;
+                    _total = total;
+                    _currentTrack = track;
+                  });
+                }
+              },
             );
       if (!mounted) return;
+      HapticFeedback.mediumImpact();
       setState(() {
         _preview = res;
         _nameCtrl.text = res.playlistName;
       });
     } catch (e) {
       if (!mounted) return;
+      HapticFeedback.heavyImpact();
       setState(() {
         _error = e.toString().replaceFirst('Exception: ', '');
       });
@@ -119,9 +177,13 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
       return;
     }
 
+    HapticFeedback.mediumImpact();
     setState(() {
       _saving = true;
       _error = null;
+      _completed = 0;
+      _total = matchedHits.length;
+      _statusText = 'Saving playlist...';
     });
     try {
       final name = _nameCtrl.text.trim().isEmpty
@@ -143,14 +205,14 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
       final dataState = ref.read(musicDataProvider);
       final dlCtrl = ref.read(downloadQueueProvider.notifier);
 
-      for (final hit in matchedHits) {
+      for (var i = 0; i < matchedHits.length; i++) {
+        final hit = matchedHits[i];
         final song = hit.toSong();
         await db.addTrackToPlaylist(id, song);
         if (_alsoLike && !dataState.isLiked(song)) {
           await dataCtrl.toggleLike(song);
         }
         if (_alsoDownload && !dataState.downloadedDz.contains(hit.dz)) {
-          // Queue in background without awaiting completion per track.
           dlCtrl.downloadSong(
             hit.dz,
             'sp-dl-${hit.dz}',
@@ -160,12 +222,20 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
             },
           );
         }
+        if (mounted && (i % 5 == 0 || i == matchedHits.length - 1)) {
+          setState(() {
+            _completed = i + 1;
+            _currentTrack = hit.title;
+          });
+        }
       }
 
       await playlistsCtrl.refreshLocalData();
-      ref
-          .read(toastProvider.notifier)
-          .show('Imported “$name” (${matchedHits.length} tracks)');
+      ref.read(toastProvider.notifier).show(
+            _alsoDownload
+                ? 'Saved “$name” & queued ${matchedHits.length} downloads'
+                : 'Imported “$name” (${matchedHits.length} tracks)',
+          );
       if (mounted) Navigator.pop(context, id);
     } catch (e) {
       if (mounted) {
@@ -177,14 +247,30 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
     }
   }
 
+  List<SpotifyPreviewItem> _filteredTracks(SpotifyPreviewResult preview) {
+    switch (_filter) {
+      case _TrackFilter.all:
+        return preview.tracks;
+      case _TrackFilter.matched:
+        return preview.tracks.where((t) => t.match != null).toList();
+      case _TrackFilter.unmatched:
+        return preview.tracks.where((t) => t.match == null).toList();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.88;
+    final preview = _preview;
+    final visibleTracks =
+        preview != null ? _filteredTracks(preview) : const <SpotifyPreviewItem>[];
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
-      child: SingleChildScrollView(
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + bottomInset),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,66 +285,94 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: 14),
-            Text(
-              'Import from Spotify',
-              style: TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w700,
-                color: c.foreground,
-              ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Import from Spotify',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: c.foreground,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: Icon(LucideIcons.x, size: 20, color: c.mutedForeground),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
             Text(
-              'Paste any public Spotify playlist link, or paste Exportify CSV / “Artist - Title” lines.',
+              'Paste a public Spotify playlist link, or Exportify CSV / “Artist - Title” lines.',
               style: TextStyle(fontSize: 13, color: c.mutedForeground),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-            // Mode toggle
+            // Mode toggle + Paste
             Row(
               children: [
                 ChoiceChip(
                   label: const Text('Spotify URL'),
                   selected: !_csvMode,
-                  onSelected: (_) => setState(() {
-                    _csvMode = false;
-                    _error = null;
-                  }),
+                  onSelected: _loading || _saving
+                      ? null
+                      : (_) => setState(() {
+                            _csvMode = false;
+                            _error = null;
+                          }),
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
                   label: const Text('CSV / Text'),
                   selected: _csvMode,
-                  onSelected: (_) => setState(() {
-                    _csvMode = true;
-                    _error = null;
-                  }),
+                  onSelected: _loading || _saving
+                      ? null
+                      : (_) => setState(() {
+                            _csvMode = true;
+                            _error = null;
+                          }),
                 ),
                 const Spacer(),
                 TextButton.icon(
-                  onPressed: _pasteClipboard,
+                  onPressed: _loading || _saving ? null : _pasteClipboard,
                   icon: const Icon(LucideIcons.clipboardPaste, size: 16),
                   label: const Text('Paste'),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
 
+            // Input field with clear button
             if (!_csvMode)
               TextField(
                 controller: _urlCtrl,
+                enabled: !_loading && !_saving,
                 style: TextStyle(color: c.foreground, fontSize: 14),
-                decoration: const InputDecoration(
+                onSubmitted: (_) => _runPreview(),
+                decoration: InputDecoration(
                   hintText: 'https://open.spotify.com/playlist/...',
                   contentPadding:
-                      EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  suffixIcon: _urlCtrl.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(LucideIcons.x, size: 16),
+                          onPressed: () => setState(() {
+                            _urlCtrl.clear();
+                            _preview = null;
+                            _error = null;
+                          }),
+                        )
+                      : null,
                 ),
               )
             else
               TextField(
                 controller: _csvCtrl,
-                maxLines: 5,
+                enabled: !_loading && !_saving,
+                maxLines: 4,
                 style: TextStyle(color: c.foreground, fontSize: 13.5),
                 decoration: const InputDecoration(
                   hintText: 'M83 - Midnight City\nFrank Ocean - Nights',
@@ -292,105 +406,248 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
               ),
             ],
 
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: _loading ? null : _runPreview,
-                style: FilledButton.styleFrom(
-                  backgroundColor: c.primary,
-                  foregroundColor: c.primaryForeground,
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  shape: const StadiumBorder(),
-                ),
-                child: _loading
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Preview & Match Tracks'),
-              ),
-            ),
-
-            if (_preview != null) ...[
-              const SizedBox(height: 18),
-              Divider(color: c.border.withValues(alpha: 0.5)),
+            // Progress bar during matching or saving
+            if (_loading || _saving) ...[
               const SizedBox(height: 12),
-              TextField(
-                controller: _nameCtrl,
-                style: TextStyle(
-                  color: c.foreground,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: c.muted.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'Playlist name',
-                  contentPadding:
-                      EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _statusText,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.foreground,
+                            ),
+                          ),
+                        ),
+                        if (_total > 0)
+                          Text(
+                            '$_completed / $_total (${((_completed / _total) * 100).round()}%)',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.primary,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: _total > 0 ? _completed / _total : null,
+                        minHeight: 6,
+                        backgroundColor: c.border.withValues(alpha: 0.4),
+                        valueColor: AlwaysStoppedAnimation<Color>(c.primary),
+                      ),
+                    ),
+                    if (_currentTrack.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _currentTrack,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            TextStyle(fontSize: 12, color: c.mutedForeground),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(height: 10),
+            ] else if (preview == null) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _runPreview,
+                  icon: const Icon(LucideIcons.sparkles, size: 17),
+                  label: const Text('Preview & Match Tracks'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: c.primary,
+                    foregroundColor: c.primaryForeground,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: const StadiumBorder(),
+                  ),
+                ),
+              ),
+            ],
+
+            // Preview area (scrollable track list + sticky Save footer)
+            if (preview != null && !_loading && !_saving) ...[
+              const SizedBox(height: 14),
               Row(
                 children: [
-                  Icon(LucideIcons.circleCheck, size: 16, color: c.primary),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${_preview!.matchedCount} / ${_preview!.totalTracks} matched',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: c.foreground,
+                  if (preview.coverUrl.isNotEmpty) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.network(
+                        preview.coverUrl,
+                        width: 56,
+                        height: 56,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
+                          width: 56,
+                          height: 56,
+                          color: c.muted,
+                          child: Icon(LucideIcons.listMusic,
+                              color: c.mutedForeground),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: TextField(
+                      controller: _nameCtrl,
+                      style: TextStyle(
+                        color: c.foreground,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Playlist name',
+                        isDense: true,
+                        contentPadding:
+                            EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
                     ),
                   ),
                 ],
               ),
-              if (_preview!.truncated) ...[
+              const SizedBox(height: 10),
+
+              // Filter chips: All / Matched / Unmatched
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    ChoiceChip(
+                      label: Text('All (${preview.totalTracks})'),
+                      selected: _filter == _TrackFilter.all,
+                      onSelected: (_) =>
+                          setState(() => _filter = _TrackFilter.all),
+                    ),
+                    const SizedBox(width: 6),
+                    ChoiceChip(
+                      label: Text('Matched (${preview.matchedCount})'),
+                      selected: _filter == _TrackFilter.matched,
+                      onSelected: (_) =>
+                          setState(() => _filter = _TrackFilter.matched),
+                    ),
+                    if (preview.totalTracks > preview.matchedCount) ...[
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: Text(
+                          'Unmatched (${preview.totalTracks - preview.matchedCount})',
+                        ),
+                        selected: _filter == _TrackFilter.unmatched,
+                        onSelected: (_) =>
+                            setState(() => _filter = _TrackFilter.unmatched),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (preview.truncated) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'Note: Spotify embed caps at 100 tracks. Use CSV / Text for larger playlists.',
-                  style: TextStyle(fontSize: 12, color: c.mutedForeground),
+                  'Spotify embed caps at 100 tracks. Use CSV / Text for larger playlists.',
+                  style: TextStyle(fontSize: 11.5, color: c.mutedForeground),
                 ),
               ],
-              const SizedBox(height: 8),
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                value: _alsoLike,
-                onChanged: (v) => setState(() => _alsoLike = v ?? false),
-                title: Text(
-                  'Also add to Liked Songs',
-                  style: TextStyle(fontSize: 13.5, color: c.foreground),
-                ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: _alsoLike,
+                      onChanged: (v) => setState(() => _alsoLike = v ?? false),
+                      title: Text(
+                        'Like all',
+                        style: TextStyle(fontSize: 13, color: c.foreground),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: _alsoDownload,
+                      onChanged: (v) =>
+                          setState(() => _alsoDownload = v ?? false),
+                      title: Text(
+                        'Download all',
+                        style: TextStyle(fontSize: 13, color: c.foreground),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                value: _alsoDownload,
-                onChanged: (v) => setState(() => _alsoDownload = v ?? false),
-                title: Text(
-                  'Download all matched tracks',
-                  style: TextStyle(fontSize: 13.5, color: c.foreground),
-                ),
-              ),
-              const SizedBox(height: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 200),
+              const SizedBox(height: 4),
+              Expanded(
                 child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: _preview!.tracks.length,
+                  itemCount: visibleTracks.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 6),
                   itemBuilder: (_, i) {
-                    final item = _preview!.tracks[i];
+                    final item = visibleTracks[i];
+                    final matched = item.match;
                     return Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
+                          horizontal: 10, vertical: 8),
                       decoration: BoxDecoration(
                         color: c.muted.withValues(alpha: 0.45),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
                       ),
                       child: Row(
                         children: [
+                          if (matched != null && matched.hit.cover.isNotEmpty)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(
+                                matched.hit.cover,
+                                width: 38,
+                                height: 38,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  width: 38,
+                                  height: 38,
+                                  color: c.muted,
+                                ),
+                              ),
+                            )
+                          else
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: c.muted,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Icon(
+                                matched != null
+                                    ? LucideIcons.music
+                                    : LucideIcons.circleX,
+                                size: 16,
+                                color: matched != null
+                                    ? c.mutedForeground
+                                    : c.destructive,
+                              ),
+                            ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -400,7 +657,7 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 13.5,
                                     fontWeight: FontWeight.w600,
                                     color: c.foreground,
                                   ),
@@ -420,16 +677,25 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            item.match != null
-                                ? '${item.match!.confidence}%'
-                                : 'No match',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: item.match != null
-                                  ? c.primary
-                                  : c.destructive,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: (matched != null ? c.primary : c.destructive)
+                                  .withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              matched != null
+                                  ? '${matched.confidence}%'
+                                  : 'No match',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: matched != null
+                                    ? c.primary
+                                    : c.destructive,
+                              ),
                             ),
                           ),
                         ],
@@ -438,27 +704,34 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
                   },
                 ),
               ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _saving || _preview!.matchedCount == 0
-                      ? null
-                      : _savePlaylist,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: c.primary,
-                    foregroundColor: c.primaryForeground,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: const StadiumBorder(),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  OutlinedButton(
+                    onPressed: _runPreview,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 13),
+                      shape: const StadiumBorder(),
+                    ),
+                    child: const Text('Re-match'),
                   ),
-                  child: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text('Save Playlist (${_preview!.matchedCount})'),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed:
+                          preview.matchedCount == 0 ? null : _savePlaylist,
+                      icon: const Icon(LucideIcons.check, size: 17),
+                      label: Text('Save Playlist (${preview.matchedCount})'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: c.primary,
+                        foregroundColor: c.primaryForeground,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: const StadiumBorder(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],
