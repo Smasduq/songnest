@@ -99,38 +99,68 @@ jobs:
           flutter analyze --no-fatal-infos --no-pub
           flutter test --no-pub
 
-      # Optional release keystore signing: if ANDROID_KEY_BASE64 is configured
-      # in repo secrets, decode it for Gradle; otherwise build.gradle.kts
-      # cleanly falls back to debug signing so releases still publish.
-      - name: setup optional Android signing
+      # Use repo secret keystore when configured; otherwise generate a proper
+      # release keystore (CN=Songnest, RSA 2048) instead of signing release
+      # APKs with Android's ephemeral "CN=Android Debug" certificate.
+      - name: setup Android release signing
         env:
           ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          SECRET_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SECRET_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
+          set -euo pipefail
           if [ -n "$ANDROID_KEY_BASE64" ]; then
             printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-            echo "Using release keystore signing."
+            echo "ANDROID_KEY_ALIAS=$SECRET_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$SECRET_KEY_PASS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=${SECRET_STORE_PASS:-$SECRET_KEY_PASS}" >> "$GITHUB_ENV"
+            echo "Using repository release keystore secret."
           else
-            echo "ANDROID_KEY_BASE64 not set — building with fallback signing."
+            FALLBACK_PASS="songnest-ci-release-key"
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/release.keystore" \
+              -storetype PKCS12 \
+              -alias songnest \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$FALLBACK_PASS" \
+              -keypass "$FALLBACK_PASS" \
+              -dname "CN=Songnest, OU=Mobile, O=Songnest, C=NG"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=songnest" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$FALLBACK_PASS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$FALLBACK_PASS" >> "$GITHUB_ENV"
+            echo "::warning::ANDROID_KEY_BASE64 secret not set — signed with generated Songnest release cert (set ANDROID_KEY_BASE64 for persistent in-place updates across releases)."
           fi
 
       - name: build Flutter Android release APKs (split-per-abi + universal)
         working-directory: mobile
         env:
           VERSION: ${{ needs.prepare-release.outputs.version }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
+          # Compute monotonic semver versionCode (0.5.0 -> 50000, strictly > v0.4.3's 4003).
+          BUILD_NUM=$(python3 -c '
+          import os, re
+          m = re.match(r"^(\d+)\.(\d+)\.(\d+)", os.environ["VERSION"])
+          if not m:
+              print(50000)
+          else:
+              maj, mn, pat = map(int, m.groups())
+              print(maj * 1_000_000 + mn * 10_000 + pat * 100)
+          ')
+          echo "Building Songnest $VERSION (versionCode base: $BUILD_NUM)"
           flutter build apk --release --split-per-abi \
+            --target-platform android-arm,android-arm64 \
             --build-name="$VERSION" \
-            --build-number="${{ github.run_number }}"
+            --build-number="$BUILD_NUM"
           flutter build apk --release \
+            --target-platform android-arm,android-arm64 \
             --build-name="$VERSION" \
-            --build-number="${{ github.run_number }}"
+            --build-number="$BUILD_NUM"
 
-      - name: upload Flutter APKs to GitHub release
+      - name: verify and upload Flutter APKs to GitHub release
         working-directory: mobile
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -144,6 +174,14 @@ jobs:
           cp "$OUT/app-arm64-v8a-release.apk" "$RUNNER_TEMP/apks/Songnest-${VERSION}-arm64.apk"
           cp "$OUT/app-armeabi-v7a-release.apk" "$RUNNER_TEMP/apks/Songnest-${VERSION}-armv7.apk"
           cp "$OUT/app-release.apk" "$RUNNER_TEMP/apks/Songnest-${VERSION}-universal.apk"
+
+          BT="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* | sort -V | tail -1)"
+          for apk in "$RUNNER_TEMP/apks"/*.apk; do
+            echo "=== Verifying $(basename "$apk") ==="
+            "$BT/zipalign" -c -v 4 "$apk" >/dev/null
+            "$BT/apksigner" verify --verbose --print-certs "$apk"
+          done
+
           ls -lh "$RUNNER_TEMP/apks"
           gh release upload "$TAG" \
             "$RUNNER_TEMP/apks/Songnest-${VERSION}-arm64.apk" \
