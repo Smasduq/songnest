@@ -5,8 +5,26 @@ Releases are cut from tags like `v0.2.0`.
 
 ## Unreleased
 
+### Features
+
+- Native Flutter Android app (`mobile/`) with standalone on-device playback,
+  search tabs (Songs, Albums, Artists, Playlists), Artist & Album detail pages,
+  custom playlists, genre chips, recently played history, 60fps time-synced
+  lyrics, dynamic artwork themes, sleep timer, system equalizer shortcut,
+  storage manager, diagnostics, and in-place Android APK updater. by @Icedmist in #2, #4, #6, #8, #10, #13, #15, #17, #19, #21, #23
+- Automated GitHub Releases workflow (`Release Songnest`) now builds and
+  publishes Flutter Android APKs (`arm64`, `armv7`, and `universal`) alongside
+  desktop installers on every `v*` tag or manual dispatch, and points in-app
+  update checks to `Icedmist/songnest`.
+
 ### Fixes
 
+- Fix mobile offline song downloads stalling or failing on YouTube streams by
+  switching from un-ranged GETs to bounded 512 KB HTTP `Range` chunked
+  downloads with `&range=` query fallback, multi-client (`ANDROID_VR` →
+  `ANDROID` → `IOS` → `youtube_explode_dart`) re-resolution on HTTP 403/410,
+  multi-candidate YouTube matching when the top result is unplayable,
+  automatic temporary-file cleanup, and clearer error toasts.
 - Windows (and every desktop platform) now looks for the bundled backend
   next to the running app as well as in the resource directory, and never
   falls back to the build machine's `target/` path. Release builds no
@@ -18,6 +36,7 @@ Releases are cut from tags like `v0.2.0`.
 - `npm run desktop:build` works on Windows: the sidecar is built and copied
   by a small Node script instead of a Unix-only `cp`. The release workflow
   also fails if the Windows installer is missing `bin/songnest.exe`.
+
 
 ## v0.4.3 — 2026-11-10
 

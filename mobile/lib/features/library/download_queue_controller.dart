@@ -40,7 +40,7 @@ class DownloadQueueController
 
   /// Configurable timing hooks for fast unit tests.
   Duration spacing = const Duration(seconds: 2);
-  Duration pollInterval = const Duration(seconds: 2);
+  Duration pollInterval = const Duration(milliseconds: 400);
   Duration cooldownDuration = const Duration(minutes: 5);
   Duration jobTimeout = const Duration(minutes: 10);
 
@@ -137,6 +137,7 @@ class DownloadQueueController
       await onDownloaded(dz);
     } catch (e) {
       final msg = e.toString();
+      final lower = msg.toLowerCase();
       if (_rateLimitPattern.hasMatch(msg)) {
         _cooldownUntil = DateTime.now().add(cooldownDuration);
         toast.show(
@@ -146,6 +147,14 @@ class DownloadQueueController
         toast.show(
           'Download failed (extractor) — see Settings → Diagnostics',
         );
+      } else if (lower.contains('not found') || lower.contains('unplayable')) {
+        toast.show('Track unavailable to download right now');
+      } else if (lower.contains('403') || lower.contains('forbidden')) {
+        toast.show('Download blocked by source — try again shortly');
+      } else if (lower.contains('timeout') ||
+          lower.contains('socketexception') ||
+          lower.contains('failed host lookup')) {
+        toast.show(friendlyNetworkError(e));
       } else {
         toast.show('Download failed');
       }

@@ -12,12 +12,14 @@ class ResolvedAudioStream {
     required this.ext,
     required this.contentLength,
     required this.userAgent,
+    this.clientName = '',
   });
 
   final String url;
   final String ext;
   final int contentLength;
   final String userAgent;
+  final String clientName;
 }
 
 class _InnerTubeClientSpec {
@@ -33,6 +35,22 @@ class _InnerTubeClientSpec {
 }
 
 const List<_InnerTubeClientSpec> _kClients = [
+  _InnerTubeClientSpec(
+    name: 'ANDROID_VR',
+    userAgent:
+        'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+    clientPayload: {
+      'clientName': 'ANDROID_VR',
+      'clientVersion': '1.60.19',
+      'deviceMake': 'Oculus',
+      'deviceModel': 'Quest 3',
+      'androidSdkVersion': 32,
+      'osName': 'Android',
+      'osVersion': '12L',
+      'hl': 'en',
+      'gl': 'US',
+    },
+  ),
   _InnerTubeClientSpec(
     name: 'ANDROID',
     userAgent:
@@ -63,8 +81,8 @@ const List<_InnerTubeClientSpec> _kClients = [
 ];
 
 /// Resolves direct playable audio-only streams for a YouTube `videoId` via
-/// InnerTube `/youtubei/v1/player` (ANDROID -> IOS) with a fallback to
-/// `youtube_explode_dart`.
+/// InnerTube `/youtubei/v1/player` (ANDROID_VR -> ANDROID -> IOS) with a
+/// fallback to `youtube_explode_dart`.
 class InnerTubeStreamResolver {
   InnerTubeStreamResolver({http.Client Function()? clientFactory})
       : _clientFactory = clientFactory ?? http.Client.new;
@@ -74,11 +92,13 @@ class InnerTubeStreamResolver {
   Future<ResolvedAudioStream> resolveAudio(
     String videoId, {
     YoutubeExplode? ytFallback,
+    Set<String> excludeClients = const {},
   }) async {
     Object? lastError;
 
-    // 1. Direct InnerTube ANDROID -> IOS (fast, sub-second, avoids video-stream HEAD 403)
+    // 1. Direct InnerTube ANDROID_VR -> ANDROID -> IOS (fast, sub-second)
     for (final spec in _kClients) {
+      if (excludeClients.contains(spec.name)) continue;
       try {
         final stream = await _resolveViaInnerTube(videoId, spec);
         if (stream != null) return stream;
@@ -87,13 +107,23 @@ class InnerTubeStreamResolver {
       }
     }
 
-    // 2. Fallback to youtube_explode_dart if InnerTube clients both failed
+    // 2. Fallback to youtube_explode_dart across multiple clients
+    if (excludeClients.contains('YT_EXPLODE')) {
+      throw MusicApiException(
+        'Could not load audio stream (${lastError ?? 'all clients exhausted'})',
+      );
+    }
     final yt = ytFallback ?? YoutubeExplode();
     try {
       final manifest = await yt.videos.streamsClient
           .getManifest(
             videoId,
-            ytClients: [YoutubeApiClient.androidSdkless],
+            ytClients: [
+              YoutubeApiClient.androidVr,
+              YoutubeApiClient.ios,
+              YoutubeApiClient.androidSdkless,
+              YoutubeApiClient.tv,
+            ],
             requireWatchPage: false,
           )
           .timeout(const Duration(seconds: 20));
@@ -120,6 +150,7 @@ class InnerTubeStreamResolver {
         ext: ext,
         contentLength: best.size.totalBytes,
         userAgent: _kClients.first.userAgent,
+        clientName: 'YT_EXPLODE',
       );
     } catch (e) {
       throw MusicApiException(
@@ -197,6 +228,7 @@ class InnerTubeStreamResolver {
         ext: ext,
         contentLength: contentLen,
         userAgent: spec.userAgent,
+        clientName: spec.name,
       );
     } finally {
       client.close();

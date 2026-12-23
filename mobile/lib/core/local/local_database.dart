@@ -253,6 +253,15 @@ class LocalMusicDatabase {
     );
   }
 
+  Future<void> deleteMatch(int deezerId) async {
+    final db = await database;
+    await db.delete(
+      'yt_match',
+      where: 'deezer_id = ?',
+      whereArgs: [deezerId],
+    );
+  }
+
   Future<void> clearMatchCache() async {
     final db = await database;
     await db.delete('yt_match');

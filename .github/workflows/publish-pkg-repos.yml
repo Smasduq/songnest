@@ -48,17 +48,24 @@ jobs:
           fi
 
       - name: Download release packages
+        id: fetch
         run: |
           mkdir -p fetch
           gh release download "${{ steps.tag.outputs.value }}" \
-            --repo Smasduq/songnest \
+            --repo "${{ github.repository }}" \
             --pattern '*.deb' --pattern '*.rpm' \
-            --dir fetch
+            --dir fetch || true
           ls -la fetch
+          if [ -z "$(ls -A fetch 2>/dev/null)" ]; then
+            echo "has_pkgs=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_pkgs=true" >> "$GITHUB_OUTPUT"
+          fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Check out pkg branch
+        if: steps.fetch.outputs.has_pkgs == 'true'
         uses: actions/checkout@v4
         with:
           ref: pkg
@@ -66,12 +73,13 @@ jobs:
         continue-on-error: true
 
       - name: Init pkg branch if missing
+        if: steps.fetch.outputs.has_pkgs == 'true'
         run: |
           if [ ! -d pkg-branch/.git ]; then
             mkdir -p pkg-branch
             cd pkg-branch
             git init -b pkg
-            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/Smasduq/songnest.git"
+            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
           fi
           # A failed sparse checkout can leave a repo behind on the wrong
           # branch (default master): force the pkg branch either way, or
@@ -80,11 +88,13 @@ jobs:
           git checkout -B pkg
 
       - name: Install repo tools
+        if: steps.fetch.outputs.has_pkgs == 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq dpkg-dev createrepo-c gnupg
 
       - name: Sync packages and rebuild metadata
+        if: steps.fetch.outputs.has_pkgs == 'true'
         run: |
           set -e
           cd pkg-branch
@@ -104,10 +114,10 @@ jobs:
           createrepo_c rpms/
 
           # --- dnf .repo file (stable URL, served from the same branch) ---
-          cat > songnest.repo <<'EOF'
+          cat > songnest.repo <<EOF
           [songnest]
           name=Songnest
-          baseurl=https://raw.githubusercontent.com/Smasduq/songnest/pkg/rpms
+          baseurl=https://raw.githubusercontent.com/${{ github.repository }}/pkg/rpms
           enabled=1
           gpgcheck=0
           EOF

@@ -41,7 +41,7 @@
       "dialog": false,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJCRjA1RkFBMDFEQzEyNjgKUldSb0V0d0JxbC93dTQ3a2pJaEFQUkd6VUt5ZzBUU3NTNGtXL3I5VnMwM0FpcmlRSll2THFzTWoK",
       "endpoints": [
-        "https://github.com/Smasduq/songnest/releases/latest/download/latest.json"
+        "https://github.com/Icedmist/songnest/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

@@ -41,16 +41,23 @@ class LocalMusicBackend implements MusicBackend {
     DeezerClient? deezer,
     InnerTubeStreamResolver? streamResolver,
     http.Client Function()? clientFactory,
+    Future<Directory> Function()? documentsDirProvider,
   })  : _db = db ?? LocalMusicDatabase(),
         _deezer = deezer ?? DeezerClient(clientFactory: clientFactory),
         _streamResolver = streamResolver ??
             InnerTubeStreamResolver(clientFactory: clientFactory),
-        _clientFactory = clientFactory ?? http.Client.new;
+        _clientFactory = clientFactory ?? http.Client.new,
+        _documentsDirProvider =
+            documentsDirProvider ?? getApplicationDocumentsDirectory;
+
+  static const int _kDownloadChunkBytes = 512 * 1024;
+  static const int _kMaxCandidates = 3;
 
   final LocalMusicDatabase _db;
   final DeezerClient _deezer;
   final InnerTubeStreamResolver _streamResolver;
   final http.Client Function() _clientFactory;
+  final Future<Directory> Function() _documentsDirProvider;
 
   final Map<String, ({String url, DateTime expiresAt})> _urlCache = {};
   final List<DownloadJob> _jobs = [];
@@ -132,40 +139,71 @@ class LocalMusicBackend implements MusicBackend {
     // 2. Fetch authoritative Deezer track info.
     final hit = await _deezer.fetchTrack(dz);
 
-    // 3. Match YouTube video ID (cached unless fresh=true).
+    // 3. Match YouTube video ID (try cached match first, then top ranked candidates).
     final yt = YoutubeExplode();
     try {
-      String? videoId = fresh ? null : await _db.getCachedMatch(dz);
-      if (videoId == null || videoId.isEmpty) {
-        final matched = await _matchYoutubeVideo(yt, hit);
-        if (matched == null) {
-          throw const MusicApiException(
-            'full track not found — try another song',
-            statusCode: 404,
-          );
+      final cachedId = fresh ? null : await _db.getCachedMatch(dz);
+      if (cachedId != null && cachedId.isNotEmpty) {
+        final cached = _urlCache[cachedId];
+        if (!fresh &&
+            cached != null &&
+            DateTime.now().isBefore(cached.expiresAt)) {
+          return _songFromHit(hit, cached.url);
         }
-        videoId = matched.videoId;
-        await _db.saveMatch(dz, videoId, matched.score);
+        try {
+          final streamInfo =
+              await _streamResolver.resolveAudio(cachedId, ytFallback: yt);
+          _urlCache[cachedId] = (
+            url: streamInfo.url,
+            expiresAt: DateTime.now().add(const Duration(minutes: 45)),
+          );
+          return _songFromHit(hit, streamInfo.url);
+        } catch (_) {
+          // Stale or unavailable cached video: invalidate and fall back to search.
+          _urlCache.remove(cachedId);
+          await _db.deleteMatch(dz);
+        }
       }
 
-      // 4. Resolve direct audio stream URL (45-min in-memory cache).
-      final cached = _urlCache[videoId];
-      final String streamUrl;
-      if (!fresh &&
-          cached != null &&
-          DateTime.now().isBefore(cached.expiresAt)) {
-        streamUrl = cached.url;
-      } else {
-        final streamInfo =
-            await _streamResolver.resolveAudio(videoId, ytFallback: yt);
-        streamUrl = streamInfo.url;
-        _urlCache[videoId] = (
-          url: streamUrl,
-          expiresAt: DateTime.now().add(const Duration(minutes: 45)),
+      final candidates = await _matchYoutubeCandidates(yt, hit);
+      if (candidates.isEmpty) {
+        throw const MusicApiException(
+          'full track not found — try another song',
+          statusCode: 404,
         );
       }
 
-      return Song(
+      Object? lastError;
+      for (final cand in candidates) {
+        if (cand.videoId == cachedId) continue;
+        try {
+          final streamInfo = await _streamResolver.resolveAudio(
+            cand.videoId,
+            ytFallback: yt,
+          );
+          await _db.saveMatch(dz, cand.videoId, cand.score);
+          _urlCache[cand.videoId] = (
+            url: streamInfo.url,
+            expiresAt: DateTime.now().add(const Duration(minutes: 45)),
+          );
+          return _songFromHit(hit, streamInfo.url);
+        } catch (e) {
+          lastError = e;
+        }
+      }
+
+      throw lastError is MusicApiException
+          ? lastError
+          : MusicApiException(
+              'full track not found (${lastError ?? 'unavailable'})',
+              statusCode: 404,
+            );
+    } finally {
+      yt.close();
+    }
+  }
+
+  Song _songFromHit(SearchHit hit, String streamUrl) => Song(
         id: 'dz-${hit.dz}',
         title: hit.title,
         artist: hit.artist,
@@ -175,15 +213,12 @@ class LocalMusicBackend implements MusicBackend {
         streamUrl: streamUrl,
         deezerId: hit.dz,
       );
-    } finally {
-      yt.close();
-    }
-  }
 
-  Future<({String videoId, int score})?> _matchYoutubeVideo(
+  Future<List<({String videoId, int score})>> _matchYoutubeCandidates(
     YoutubeExplode yt,
-    SearchHit hit,
-  ) async {
+    SearchHit hit, {
+    int maxCandidates = _kMaxCandidates,
+  }) async {
     final queries = [
       '${hit.artist} ${hit.title} official audio',
       '${hit.artist} ${hit.title}',
@@ -204,15 +239,14 @@ class LocalMusicBackend implements MusicBackend {
         // Try next query.
       }
     }
-    if (candidates.isEmpty) return null;
+    if (candidates.isEmpty) return const [];
 
     final wantedTitle = hit.title.toLowerCase();
     final wantedArtist = hit.artist.toLowerCase();
     final titleTokens = _tokens(normalizeLyricTitle(hit.title));
     final artistTokens = _tokens(hit.artist);
 
-    Video? best;
-    var bestScore = -10000;
+    final scored = <({String videoId, int score})>[];
 
     for (final v in candidates) {
       final vTitle = v.title.toLowerCase();
@@ -259,14 +293,11 @@ class LocalMusicBackend implements MusicBackend {
         }
       }
 
-      if (score > bestScore) {
-        bestScore = score;
-        best = v;
-      }
+      scored.add((videoId: v.id.value, score: score));
     }
 
-    if (best == null) return null;
-    return (videoId: best.id.value, score: bestScore);
+    scored.sort((a, b) => b.score.compareTo(a.score));
+    return scored.take(maxCandidates).toList();
   }
 
   static Set<String> _tokens(String s) => s
@@ -351,6 +382,229 @@ class LocalMusicBackend implements MusicBackend {
     }
   }
 
+  /// Downloads a resolved audio stream to [destFile] using bounded 512 KB
+  /// HTTP `Range` chunks (avoiding YouTube's plain-GET throttling and stalls),
+  /// with `&range=` query fallback, per-chunk retry/resume, and multi-client
+  /// re-resolution if a client returns HTTP 403/410.
+  Future<({File file, String ext})> downloadAudioToDir({
+    required int jobId,
+    required int dz,
+    required String videoId,
+    required Directory musicDir,
+    YoutubeExplode? ytFallback,
+  }) async {
+    final excludedClients = <String>{};
+    var streamInfo = await _streamResolver.resolveAudio(
+      videoId,
+      ytFallback: ytFallback,
+      excludeClients: excludedClients,
+    );
+
+    var ext = streamInfo.ext;
+    var tmpFile = File(p.join(musicDir.path, '.tmp-$jobId-$videoId.$ext'));
+    if (await tmpFile.exists()) await tmpFile.delete();
+
+    final dlClient = _clientFactory();
+    var sink = tmpFile.openWrite();
+    var sinkClosed = false;
+    var received = 0;
+    var totalBytes = streamInfo.contentLength;
+    var useRangeQueryParam = false;
+    var clientFallbacks = 0;
+    var chunkRetries = 0;
+
+    Future<void> closeSink() async {
+      if (!sinkClosed) {
+        sinkClosed = true;
+        await sink.flush();
+        await sink.close();
+      }
+    }
+
+    try {
+      while (true) {
+        final chunkEnd = totalBytes > 0
+            ? (received + _kDownloadChunkBytes - 1 < totalBytes
+                ? received + _kDownloadChunkBytes - 1
+                : totalBytes - 1)
+            : (received + _kDownloadChunkBytes - 1);
+
+        final Uri reqUri;
+        final http.Request req;
+        if (useRangeQueryParam) {
+          final sep = streamInfo.url.contains('?') ? '&' : '?';
+          reqUri = Uri.parse('${streamInfo.url}${sep}range=$received-$chunkEnd');
+          req = http.Request('GET', reqUri)
+            ..headers['User-Agent'] = streamInfo.userAgent
+            ..headers['Accept-Encoding'] = 'identity';
+        } else {
+          reqUri = Uri.parse(streamInfo.url);
+          req = http.Request('GET', reqUri)
+            ..headers['User-Agent'] = streamInfo.userAgent
+            ..headers['Accept-Encoding'] = 'identity'
+            ..headers['Range'] = 'bytes=$received-$chunkEnd';
+        }
+
+        http.StreamedResponse res;
+        try {
+          res = await dlClient.send(req).timeout(const Duration(seconds: 20));
+        } on TimeoutException {
+          if (chunkRetries < 2) {
+            chunkRetries++;
+            await Future<void>.delayed(Duration(milliseconds: 500 * chunkRetries));
+            continue;
+          }
+          rethrow;
+        } on SocketException {
+          if (chunkRetries < 2) {
+            chunkRetries++;
+            await Future<void>.delayed(Duration(milliseconds: 500 * chunkRetries));
+            continue;
+          }
+          rethrow;
+        }
+
+        if (res.statusCode == 416) {
+          await res.stream.drain<void>();
+          if (received > 0) break;
+          throw const MusicApiException('Audio download HTTP 416', statusCode: 416);
+        }
+
+        if (res.statusCode == 403 || res.statusCode == 410) {
+          await res.stream.drain<void>();
+          // First retry with YouTube's &range= query parameter before switching clients.
+          if (!useRangeQueryParam) {
+            useRangeQueryParam = true;
+            continue;
+          }
+          if (clientFallbacks < 3) {
+            clientFallbacks++;
+            if (streamInfo.clientName.isNotEmpty) {
+              excludedClients.add(streamInfo.clientName);
+            }
+            useRangeQueryParam = false;
+            final nextStream = await _streamResolver.resolveAudio(
+              videoId,
+              ytFallback: ytFallback,
+              excludeClients: excludedClients,
+            );
+            // If container/length changed, restart from byte 0 cleanly.
+            if (nextStream.ext != ext ||
+                (nextStream.contentLength > 0 &&
+                    totalBytes > 0 &&
+                    nextStream.contentLength != totalBytes)) {
+              await closeSink();
+              if (await tmpFile.exists()) await tmpFile.delete();
+              ext = nextStream.ext;
+              tmpFile = File(p.join(musicDir.path, '.tmp-$jobId-$videoId.$ext'));
+              sink = tmpFile.openWrite();
+              sinkClosed = false;
+              received = 0;
+              totalBytes = nextStream.contentLength;
+            }
+            streamInfo = nextStream;
+            continue;
+          }
+          throw MusicApiException(
+            'Audio download HTTP ${res.statusCode}',
+            statusCode: res.statusCode,
+          );
+        }
+
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          await res.stream.drain<void>();
+          throw MusicApiException(
+            'Audio download HTTP ${res.statusCode}',
+            statusCode: res.statusCode,
+          );
+        }
+
+        // Parse total length from Content-Range (`bytes 0-524287/3449447`).
+        final parsedTotal = _parseContentRangeTotal(res.headers['content-range']);
+        if (parsedTotal != null && parsedTotal > 0) {
+          totalBytes = parsedTotal;
+        } else if (totalBytes <= 0 &&
+            res.statusCode == 200 &&
+            (res.contentLength ?? 0) > 0) {
+          totalBytes = res.contentLength!;
+        }
+
+        var chunkReceived = 0;
+        try {
+          await for (final chunk
+              in res.stream.timeout(const Duration(seconds: 20))) {
+            if (chunk.isEmpty) continue;
+            sink.add(chunk);
+            chunkReceived += chunk.length;
+            received += chunk.length;
+            if (totalBytes > 0) {
+              final pct =
+                  (10 + (received / totalBytes) * 84).round().clamp(10, 94);
+              _upsertJob(
+                DownloadJob(
+                  id: jobId,
+                  deezerId: dz,
+                  videoId: videoId,
+                  status: 'active',
+                  progress: pct,
+                  error: '',
+                ),
+              );
+            }
+          }
+        } on TimeoutException {
+          if (chunkRetries < 2) {
+            chunkRetries++;
+            continue;
+          }
+          rethrow;
+        }
+
+        chunkRetries = 0;
+
+        if (chunkReceived == 0) break;
+        if (totalBytes > 0 && received >= totalBytes) break;
+        // Plain 200 (without &range=) delivered the whole body in one response.
+        if (res.statusCode == 200 && !useRangeQueryParam) break;
+      }
+
+      await closeSink();
+      if (received <= 0 || (totalBytes > 0 && received < totalBytes)) {
+        throw MusicApiException(
+          received <= 0
+              ? 'Audio download returned empty file'
+              : 'Audio download incomplete ($received/$totalBytes bytes)',
+        );
+      }
+
+      final finalFile = File(p.join(musicDir.path, '$videoId.$ext'));
+      if (await finalFile.exists()) await finalFile.delete();
+      await tmpFile.rename(finalFile.path);
+      return (file: finalFile, ext: ext);
+    } catch (_) {
+      try {
+        await closeSink();
+      } catch (_) {}
+      if (await tmpFile.exists()) {
+        try {
+          await tmpFile.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    } finally {
+      dlClient.close();
+    }
+  }
+
+  static int? _parseContentRangeTotal(String? header) {
+    if (header == null || header.isEmpty) return null;
+    final slash = header.lastIndexOf('/');
+    if (slash < 0 || slash + 1 >= header.length) return null;
+    final tail = header.substring(slash + 1).trim();
+    if (tail == '*') return null;
+    return int.tryParse(tail);
+  }
+
   Future<void> _runDownloadJob(int jobId, int dz) async {
     final yt = YoutubeExplode();
     try {
@@ -366,69 +620,65 @@ class LocalMusicBackend implements MusicBackend {
       );
 
       final hit = await _deezer.fetchTrack(dz);
-      var videoId = await _db.getCachedMatch(dz);
-      if (videoId == null || videoId.isEmpty) {
-        final matched = await _matchYoutubeVideo(yt, hit);
-        if (matched == null) {
-          throw const MusicApiException('full track not found');
-        }
-        videoId = matched.videoId;
-        await _db.saveMatch(dz, videoId, matched.score);
-      }
-
-      final streamInfo =
-          await _streamResolver.resolveAudio(videoId, ytFallback: yt);
-      final appDir = await getApplicationDocumentsDirectory();
+      final appDir = await _documentsDirProvider();
       final musicDir = Directory(p.join(appDir.path, 'music'));
       final coversDir = Directory(p.join(appDir.path, 'covers'));
       await musicDir.create(recursive: true);
       await coversDir.create(recursive: true);
 
-      final ext = streamInfo.ext;
-      final tmpFile = File(p.join(musicDir.path, '.tmp-$jobId-$videoId.$ext'));
-      final finalFile = File(p.join(musicDir.path, '$videoId.$ext'));
+      final cachedId = await _db.getCachedMatch(dz);
+      File? finalFile;
+      String? chosenVideoId;
+      Object? lastError;
 
-      final dlClient = _clientFactory();
-      final sink = tmpFile.openWrite();
-      try {
-        final req = http.Request('GET', Uri.parse(streamInfo.url))
-          ..headers['User-Agent'] = streamInfo.userAgent;
-        final res =
-            await dlClient.send(req).timeout(const Duration(seconds: 30));
-        if (res.statusCode < 200 || res.statusCode >= 300) {
-          throw MusicApiException(
-            'Audio download HTTP ${res.statusCode}',
-            statusCode: res.statusCode,
+      // 1. Try cached match first.
+      if (cachedId != null && cachedId.isNotEmpty) {
+        try {
+          final dl = await downloadAudioToDir(
+            jobId: jobId,
+            dz: dz,
+            videoId: cachedId,
+            musicDir: musicDir,
+            ytFallback: yt,
           );
+          finalFile = dl.file;
+          chosenVideoId = cachedId;
+        } catch (e) {
+          lastError = e;
+          _urlCache.remove(cachedId);
+          await _db.deleteMatch(dz);
         }
-        final totalBytes = res.contentLength ?? streamInfo.contentLength;
-        var received = 0;
-        await for (final chunk in res.stream) {
-          sink.add(chunk);
-          received += chunk.length;
-          if (totalBytes > 0) {
-            final pct =
-                (10 + (received / totalBytes) * 84).round().clamp(10, 94);
-            _upsertJob(
-              DownloadJob(
-                id: jobId,
-                deezerId: dz,
-                videoId: videoId,
-                status: 'active',
-                progress: pct,
-                error: '',
-              ),
-            );
-          }
-        }
-        await sink.flush();
-      } finally {
-        await sink.close();
-        dlClient.close();
       }
 
-      if (await finalFile.exists()) await finalFile.delete();
-      await tmpFile.rename(finalFile.path);
+      // 2. Fall back to ranked YouTube search candidates.
+      if (finalFile == null || chosenVideoId == null) {
+        final candidates = await _matchYoutubeCandidates(yt, hit);
+        if (candidates.isEmpty) {
+          throw lastError ?? const MusicApiException('full track not found');
+        }
+        for (final cand in candidates) {
+          if (cand.videoId == cachedId) continue;
+          try {
+            final dl = await downloadAudioToDir(
+              jobId: jobId,
+              dz: dz,
+              videoId: cand.videoId,
+              musicDir: musicDir,
+              ytFallback: yt,
+            );
+            finalFile = dl.file;
+            chosenVideoId = cand.videoId;
+            await _db.saveMatch(dz, cand.videoId, cand.score);
+            break;
+          } catch (e) {
+            lastError = e;
+          }
+        }
+      }
+
+      if (finalFile == null || chosenVideoId == null) {
+        throw lastError ?? const MusicApiException('full track not found');
+      }
 
       // Best-effort offline cover download
       var coverPath = '';
@@ -441,7 +691,7 @@ class LocalMusicBackend implements MusicBackend {
           if (imgRes.statusCode >= 200 &&
               imgRes.statusCode < 300 &&
               imgRes.bodyBytes.isNotEmpty) {
-            final cf = File(p.join(coversDir.path, '$videoId.jpg'));
+            final cf = File(p.join(coversDir.path, '$chosenVideoId.jpg'));
             await cf.writeAsBytes(imgRes.bodyBytes);
             coverPath = cf.path;
           }
@@ -457,7 +707,7 @@ class LocalMusicBackend implements MusicBackend {
         artist: hit.artist,
         album: hit.album,
         duration: hit.duration,
-        videoId: videoId,
+        videoId: chosenVideoId,
         filePath: finalFile.path,
         coverPath: coverPath,
         coverUrl: hit.cover,
@@ -471,7 +721,7 @@ class LocalMusicBackend implements MusicBackend {
         DownloadJob(
           id: jobId,
           deezerId: dz,
-          videoId: videoId,
+          videoId: chosenVideoId,
           status: 'done',
           progress: 100,
           error: '',

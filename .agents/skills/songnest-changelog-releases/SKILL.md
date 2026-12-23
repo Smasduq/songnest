@@ -37,14 +37,19 @@ contributor inline as `by @username in #PR`.
    intact. Use concise, reader-facing wording rather than copying PR titles.
    Add a short release summary when it helps explain the main theme, and end
    with a verified comparison link from the previous tag to the new tag.
-7. Before publishing, confirm the release notes contain every intended
+7. Before publishing, sync the target version in `mobile/pubspec.yaml`,
+   `web/src-tauri/tauri.conf.json`, `web/package.json`, and the fallback
+   version constants (`mobile/lib/features/updates/updates_service.dart`,
+   `web/src/lib/updates.ts`). Confirm the release notes contain every intended
    change, all handles and PR numbers are correct, and the target tag matches
-   the version. Run the checks listed in `CONTRIBUTING.md` that apply to the
-   release.
-8. Inspect the workflow's current trigger and inputs before starting a
-   release. Its tag push filter may name a specific version; the manual
-   `workflow_dispatch` input accepts a tag. Confirm the target tag and release
-   action with the user before pushing a tag or publishing a release.
+   the version. Run the applicable checks (`flutter analyze` / `flutter test`
+   in `mobile/`, plus Rust/web checks from `CONTRIBUTING.md`).
+8. Inspect `.github/workflows/publish-alpha.yml` before starting a release.
+   Pushing any `v*` tag (e.g., `v0.5.0`) or dispatching the workflow manually
+   with `tag` triggers `prepare-release`, `publish-android` (Flutter split-ABI
+   + universal APKs), `publish-desktop` (macOS arm64/x64, Linux, Windows NSIS),
+   `publish-updater-json`, and `publish-release-notes`. Confirm the target tag
+   and release action with the user before pushing a tag or publishing a release.
 9. After the release workflow runs, inspect the GitHub release page and report
    the tag, categorized changes, contributor credits, and any failed or
    incomplete build jobs.
@@ -67,7 +72,7 @@ Short summary of the release when useful.
 
 - Fix [specific issue and the behavior users now get] by @login in #124.
 
-**Full Changelog**: https://github.com/Smasduq/songnest/compare/<previous-tag>...<new-tag>
+**Full Changelog**: https://github.com/Icedmist/songnest/compare/<previous-tag>...<new-tag>
 ```
 
 Omit empty categories. Include a PR reference when one exists; use Songnest's
@@ -77,11 +82,18 @@ short `#number` form. For a direct commit without a PR, retain the verified
 ## Songnest release details
 
 - `CHANGELOG.md` is the source for the release notes.
-- `publish-alpha.yml` creates or updates the GitHub release and attaches the
-  notes from the matching changelog section. It also appends commits after
-  the tag under “Late changes,” so cut the tag only after the intended notes
-  are ready and check that section before considering the release complete.
-- The workflow builds desktop and Android artifacts, then publishes updater
-  metadata and release notes. Check every job, not only the release page.
-- Don't assume a tag push starts the workflow: verify its configured tag
-  filter for the target version first.
+- `.github/workflows/publish-alpha.yml` (`Release Songnest`) creates or updates
+  the GitHub release and attaches notes from the matching changelog section. It
+  also appends commits after the tag under “Late changes,” so cut the tag only
+  after the intended notes are ready and check that section before considering
+  the release complete.
+- The workflow builds Flutter Android APKs (`Songnest-<ver>-arm64.apk`,
+  `Songnest-<ver>-armv7.apk`, `Songnest-<ver>-universal.apk`) and Tauri desktop
+  bundles, then publishes desktop updater metadata (`latest.json`, when
+  `TAURI_SIGNING_PRIVATE_KEY` is configured) and release notes. Check every job,
+  not only the release page.
+- Optional signing secrets (`ANDROID_KEY_BASE64`, `ANDROID_KEY_ALIAS`,
+  `ANDROID_KEY_PASSWORD`, `TAURI_SIGNING_PRIVATE_KEY`,
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) are supported automatically when set in
+  repository settings and skipped cleanly when unset.
+

@@ -6,7 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/storage/prefs_store.dart';
 
-const String kReleaseRepo = 'Smasduq/songnest';
+const String kReleaseRepo = 'Icedmist/songnest';
 const String kFallbackVersion = '0.4.3';
 const Duration kReleaseCacheTtl = Duration(hours: 1);
 

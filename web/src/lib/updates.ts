@@ -24,7 +24,7 @@ export interface AppRelease {
   assets: ReleaseAsset[];
 }
 
-const REPO = "Smasduq/songnest";
+const REPO = "Icedmist/songnest";
 const API_URL = `https://api.github.com/repos/${REPO}/releases?per_page=20`;
 const CACHE_KEY = "songnest-update-check-v1";
 const CACHE_TTL_MS = 60 * 60 * 1000;
