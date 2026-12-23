@@ -3,6 +3,17 @@
 Songnest is a cross-platform music library and player built in Rust.
 Releases are cut from tags like `v0.2.0`.
 
+## v0.6.1 — 2026-12-23
+
+Polishes the Android Spotify playlist import UX with live progress, artwork previews, filter chips, and haptic feedback.
+
+### Improvements
+
+- **Android (`mobile/`):** Add determinate progress bar + live track status during Spotify matching and saving, auto-preview on paste, clear URL button, playlist cover art preview, `All / Matched / Unmatched` filter chips, track cover thumbnails, sticky Save bar, and haptic feedback.
+
+**Full Changelog**: https://github.com/Icedmist/songnest/compare/v0.6.0...v0.6.1
+
+
 ## v0.6.0 — 2026-12-23
 
 Adds Spotify playlist import across the Rust backend, Web/Desktop UI, and Flutter Android app (both zero-config Spotify URLs and CSV/text track lists).

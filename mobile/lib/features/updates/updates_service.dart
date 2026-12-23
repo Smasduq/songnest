@@ -7,7 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../core/storage/prefs_store.dart';
 
 const String kReleaseRepo = 'Icedmist/songnest';
-const String kFallbackVersion = '0.6.0';
+const String kFallbackVersion = '0.6.1';
 const Duration kReleaseCacheTtl = Duration(hours: 1);
 
 class ReleaseAsset {
