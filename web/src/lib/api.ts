@@ -591,3 +591,117 @@ export function formatTime(totalSeconds: number): string {
   const s = Math.floor(totalSeconds % 60);
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
+
+export interface PlaylistSummary {
+  id: number;
+  name: string;
+  source_url: string;
+  cover_url: string;
+  created_at: number;
+  track_count: number;
+}
+
+export interface PlaylistDetail {
+  id: number;
+  name: string;
+  source_url: string;
+  cover_url: string;
+  created_at: number;
+  tracks: SearchHit[];
+}
+
+export interface SpotifyTrackPreview {
+  title: string;
+  artist: string;
+  duration: number;
+  uri: string;
+}
+
+export interface SpotifyMatchedTrack extends SearchHit {
+  confidence: number;
+}
+
+export interface SpotifyPreviewItem {
+  spotify: SpotifyTrackPreview;
+  match: SpotifyMatchedTrack | null;
+}
+
+export interface SpotifyPreviewResponse {
+  playlist_name: string;
+  cover_url: string;
+  source_url: string;
+  total_tracks: number;
+  matched_count: number;
+  truncated: boolean;
+  tracks: SpotifyPreviewItem[];
+}
+
+export async function fetchPlaylists(): Promise<PlaylistSummary[]> {
+  const r = await fetch(`${apiBase()}/api/playlists`);
+  if (!r.ok) throw new Error(`playlists: ${r.status}`);
+  return (await r.json()) as PlaylistSummary[];
+}
+
+export async function fetchPlaylist(id: number): Promise<PlaylistDetail> {
+  const r = await fetch(`${apiBase()}/api/playlists/${id}`);
+  if (!r.ok) throw new Error(`playlist: ${r.status}`);
+  return (await r.json()) as PlaylistDetail;
+}
+
+export async function createPlaylist(payload: {
+  name: string;
+  source_url?: string;
+  cover_url?: string;
+  tracks?: SearchHit[];
+}): Promise<{ id: number; name: string; cover_url: string; track_count: number }> {
+  const r = await fetch(`${apiBase()}/api/playlists`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) {
+    const msg = await r.text().catch(() => "");
+    throw new Error(msg || `create playlist: ${r.status}`);
+  }
+  return (await r.json()) as {
+    id: number;
+    name: string;
+    cover_url: string;
+    track_count: number;
+  };
+}
+
+export async function deletePlaylist(id: number): Promise<void> {
+  const r = await fetch(`${apiBase()}/api/playlists/${id}`, {
+    method: "DELETE",
+  });
+  if (!r.ok && r.status !== 404) throw new Error(`delete playlist: ${r.status}`);
+}
+
+export async function removePlaylistTrack(
+  playlistId: number,
+  dz: number
+): Promise<void> {
+  const r = await fetch(`${apiBase()}/api/playlists/${playlistId}/tracks/${dz}`, {
+    method: "DELETE",
+  });
+  if (!r.ok && r.status !== 404)
+    throw new Error(`remove playlist track: ${r.status}`);
+}
+
+export async function previewSpotifyImport(payload: {
+  url?: string;
+  csv?: string;
+  name?: string;
+}): Promise<SpotifyPreviewResponse> {
+  const r = await fetch(`${apiBase()}/api/import/spotify/preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) {
+    const msg = await r.text().catch(() => "");
+    throw new Error(msg || `spotify preview: ${r.status}`);
+  }
+  return (await r.json()) as SpotifyPreviewResponse;
+}

@@ -1,12 +1,13 @@
-import { CircleUserRound, Download, Heart, Home, Library, Search, Wrench } from "lucide-react";
+import { CircleUserRound, Download, Heart, Home, Library, ListMusic, Search, Wrench } from "lucide-react";
 
-export type Page = "home" | "library" | "liked" | "search" | "lyrics" | "diagnostics" | "profile" | "update";
+export type Page = "home" | "library" | "liked" | "playlists" | "search" | "lyrics" | "diagnostics" | "profile" | "update";
 
 interface Props {
   page: Page;
   onNavigate: (page: Page) => void;
   libraryCount: number;
   likedCount: number;
+  playlistsCount: number;
   accountEmail: string | null;
   onOpenAccount: () => void;
 }
@@ -23,6 +24,7 @@ export function Sidebar({
   onNavigate,
   libraryCount,
   likedCount,
+  playlistsCount,
   accountEmail,
   onOpenAccount,
 }: Props) {
@@ -53,6 +55,15 @@ export function Sidebar({
         <Heart className="h-4 w-4" />
         Liked Songs
         <span className="ml-auto text-xs text-muted-foreground">{likedCount}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onNavigate("playlists")}
+        className={linkCls(page === "playlists")}
+      >
+        <ListMusic className="h-4 w-4" />
+        Playlists
+        <span className="ml-auto text-xs text-muted-foreground">{playlistsCount}</span>
       </button>
       <button
         type="button"

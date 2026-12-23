@@ -34,6 +34,7 @@ import {
   type LikesSyncHandle,
 } from "@/lib/likes-sync-worker";
 import { Sidebar, type Page } from "@/components/sidebar";
+import { PlaylistsView } from "@/components/playlists-view";
 import { Header, useTheme } from "@/components/header";
 import { MobileHeader } from "@/components/mobile-header";
 import { MobileNav } from "@/components/mobile-nav";
@@ -61,6 +62,7 @@ import {
   fetchLibrary,
   fetchLikedRows,
   fetchLikes,
+  fetchPlaylists,
   fetchSuggestions,
   refreshArtists,
   likeKeyFor,
@@ -71,6 +73,7 @@ import {
   type DownloaderStatus,
   type Health,
   type LikedRow,
+  type PlaylistSummary,
   type SearchHit,
   type Song,
 } from "@/lib/api";
@@ -129,6 +132,7 @@ export default function App() {
   const [suggestions, setSuggestions] = useState<SearchHit[]>([]);
   const [likes, setLikes] = useState<Set<string>>(new Set());
   const [likedRows, setLikedRows] = useState<LikedRow[]>([]);
+  const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
   const [dl, setDl] = useState<Record<string, { state: DlState; progress: number }>>({});
   const [pending, setPending] = useState<Set<string>>(() => new Set());
   const [toast, setToast] = useState<{
@@ -295,6 +299,15 @@ export default function App() {
     }
   }, []);
 
+  const refreshPlaylists = useCallback(async () => {
+    try {
+      const rows = await fetchPlaylists();
+      setPlaylists(rows);
+    } catch {
+      // backend unreachable — keep previous state
+    }
+  }, []);
+
   // Background player boot (once): native phone engine when available,
   // desktop tray/MediaSession wiring otherwise. Never blocks first paint.
   useEffect(() => {
@@ -336,6 +349,7 @@ export default function App() {
       refreshLibrary().finally(() => {
         if (!cancelled) setLoading(false);
       });
+      void refreshPlaylists();
       fetchSuggestions()
         .then((next) => {
           if (!cancelled) setSuggestions(next);
@@ -1240,6 +1254,7 @@ return (
             onNavigate={go}
             libraryCount={library.length}
             likedCount={likes.size}
+            playlistsCount={playlists.length}
             accountEmail={account?.email ?? null}
             onOpenAccount={handleOpenAccount}
           />
@@ -1514,6 +1529,48 @@ return (
                 </div>
               )}
             </section>
+          )}
+
+          {page === "playlists" && (
+            <PlaylistsView
+              playlists={playlists}
+              onRefreshPlaylists={refreshPlaylists}
+              onPlayAll={(songs) => {
+                if (songs.length === 0) return;
+                playSong(songs[0]);
+                for (const s of songs.slice(1)) {
+                  addToQueue(s);
+                }
+              }}
+              onDownloadAll={(playlistHits) => {
+                for (const h of playlistHits) {
+                  if (!isDownloaded(hitToSong(h))) {
+                    void downloadSong(h.dz, `pl-dl-${h.dz}`);
+                  }
+                }
+              }}
+              onLikeAll={async (playlistHits) => {
+                for (const h of playlistHits) {
+                  const song = hitToSong(h);
+                  const key = likeKeyFor(song);
+                  if (key !== null && !likes.has(key)) {
+                    await toggleLike(song);
+                  }
+                }
+              }}
+              onToast={showToast}
+              renderSongCard={(hit, key, onPlay) =>
+                cardFor(
+                  hitToSong(hit),
+                  hit.dz,
+                  key,
+                  onPlay,
+                  activeTrack?.deezerId === hit.dz ||
+                    activeTrack?.id === `dz-${hit.dz}`,
+                  "download"
+                )
+              }
+            />
           )}
 
           {page === "lyrics" && (
