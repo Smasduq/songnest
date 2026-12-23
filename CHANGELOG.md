@@ -3,6 +3,20 @@
 Songnest is a cross-platform music library and player built in Rust.
 Releases are cut from tags like `v0.2.0`.
 
+## v0.5.1 — 2026-12-23
+
+Fixes standalone Android audio streaming, offline song downloads, playback recovery, and APK packaging.
+
+### Fixes
+
+- Fix standalone mobile streaming and offline downloads failing with HTTP 403 by replacing the deprecated `ANDROID_VR` InnerTube client with late-2026 JS-less clients (`VISIONOS` → `IOS_PRODUCER` → `IOS` → `ANDROID`), fetching `visitorData` + InnerTube client headers, dropping hardcoded `gl: US`, and probing every candidate stream (`Range: bytes=0-1`) before handing it to the player. by @Icedmist in #28
+- Add HLS audio-only `.m3u8` fallback for both streaming and segment-by-segment offline downloads (`.aac` / `.m4a`), and switch YouTube track matching to direct InnerTube `/youtubei/v1/search` with 5 ranked candidates. by @Icedmist in #28
+- Fix mobile audio engine and recovery bugs: forward matched `User-Agent` headers to `just_audio`, replace the silent `FakeAudioEngine` init fallback with `DirectJustAudioEngine`, stop awaiting `AudioPlayer.play()` completion inside `loadAndPlay()`, ignore `PlayerInterruptedException` on rapid track switches, and re-resolve a fresh verified stream URL in `PlayerController._recoverStream()`. by @Icedmist in #28
+- Fix "Invalid APK file" Android installation errors by enabling v1+v2+v3 APK signing with a release keystore, setting monotonic semver `versionCode`, targeting ARM ABIs (`arm64` / `armv7`) for smaller APKs, and verifying every release APK with `zipalign` and `apksigner` in CI. by @Icedmist in #26, #27
+
+**Full Changelog**: https://github.com/Icedmist/songnest/compare/v0.5.0...v0.5.1
+
+
 ## v0.5.0 — 2026-12-23
 
 First release of the native Flutter Android app with standalone on-device playback, reliable chunked offline downloads, and automated multi-platform GitHub Releases.
