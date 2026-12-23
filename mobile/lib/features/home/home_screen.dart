@@ -17,6 +17,7 @@ import '../library/download_queue_controller.dart';
 import '../library/music_data_controller.dart';
 import '../playlists/add_to_playlist_sheet.dart';
 import '../playlists/playlists_controller.dart';
+import '../playlists/spotify_import_sheet.dart';
 import 'downloader_health_banner.dart';
 
 /// Redesigned Songnest Homepage featuring:
@@ -396,18 +397,102 @@ class HomeScreen extends ConsumerWidget {
             ),
           ],
 
-          // Your Custom Offline Playlists
-          if (discovery.userPlaylists.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            _SectionHeader(
-              title: 'YOUR PLAYLISTS',
-              actionLabel: '+ New',
-              onAction: () async {
-                final id = await showCreatePlaylistDialog(context, ref);
+          // Your Custom Offline Playlists + Spotify Import
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: _SectionHeader(
+                  title: 'YOUR PLAYLISTS',
+                  actionLabel: '+ New',
+                  onAction: () async {
+                    final id = await showCreatePlaylistDialog(context, ref);
+                    if (id != null && id > 0) navCtrl.openLocalPlaylist(id);
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              TextButton.icon(
+                onPressed: () async {
+                  final id = await showSpotifyImportSheet(context, ref);
+                  if (id != null && id > 0) navCtrl.openLocalPlaylist(id);
+                },
+                icon: const Icon(LucideIcons.link2, size: 15),
+                label: const Text('Import Spotify'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  textStyle: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (discovery.userPlaylists.isEmpty)
+            BouncyTap(
+              haptic: true,
+              onTap: () async {
+                final id = await showSpotifyImportSheet(context, ref);
                 if (id != null && id > 0) navCtrl.openLocalPlaylist(id);
               },
-            ),
-            const SizedBox(height: 10),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: c.card,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: c.border.withValues(alpha: 0.6)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: c.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(
+                        LucideIcons.listMusic,
+                        color: c.primary,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Bring a Spotify playlist',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.foreground,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Paste a Spotify link or CSV to import tracks into Songnest.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: c.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      LucideIcons.chevronRight,
+                      size: 18,
+                      color: c.mutedForeground,
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else ...[
             SizedBox(
               height: 174,
               child: ListView.separated(
