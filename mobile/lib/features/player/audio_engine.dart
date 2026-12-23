@@ -66,7 +66,7 @@ class SongnestAudioHandler extends BaseAudioHandler
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.songnest.app.playback',
         androidNotificationChannelName: 'Songnest Playback',
-        androidNotificationOngoing: true,
+        androidNotificationOngoing: false,
         androidStopForegroundOnPause: true,
       ),
     );
@@ -209,11 +209,25 @@ class SongnestAudioHandler extends BaseAudioHandler
       } else if (track.streamUrl.startsWith('/')) {
         await _player.setFilePath(track.streamUrl, initialPosition: startAt);
       } else {
-        await _player.setUrl(track.streamUrl, initialPosition: startAt);
+        await _player.setUrl(
+          track.streamUrl,
+          headers: track.streamHeaders.isNotEmpty ? track.streamHeaders : null,
+          initialPosition: startAt,
+        );
       }
-      await _player.play();
+      // AudioPlayer.play() completes only when playback ends/pauses, so start
+      // it unawaited while forwarding real playback errors.
+      unawaited(
+        _player.play().catchError((Object e) {
+          if (e is! PlayerInterruptedException && !_errorCtrl.isClosed) {
+            _errorCtrl.add(e.toString());
+          }
+        }),
+      );
+    } on PlayerInterruptedException {
+      // Rapid track switch interrupted loading the previous track; not an error.
     } catch (e) {
-      _errorCtrl.add(e.toString());
+      if (!_errorCtrl.isClosed) _errorCtrl.add(e.toString());
     }
   }
 
@@ -245,6 +259,139 @@ class SongnestAudioHandler extends BaseAudioHandler
   Future<void> skipToPrevious() async {
     _skipPrevCtrl.add(null);
   }
+
+  @override
+  Future<void> dispose() async {
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    await _player.dispose();
+    await _playingCtrl.close();
+    await _bufferingCtrl.close();
+    await _positionCtrl.close();
+    await _durationCtrl.close();
+    await _completedCtrl.close();
+    await _errorCtrl.close();
+    await _skipNextCtrl.close();
+    await _skipPrevCtrl.close();
+  }
+}
+
+/// Real `just_audio` fallback engine used if `AudioService.init` fails on an
+/// OEM Android ROM, so audio still plays through device speakers instead of
+/// falling back to a silent test mock.
+class DirectJustAudioEngine implements AudioEngine {
+  DirectJustAudioEngine() : _player = AudioPlayer() {
+    _subs.add(_player.playingStream.listen((playing) {
+      _lastPlaying = playing;
+      _playingCtrl.add(playing);
+    }));
+    _subs.add(_player.processingStateStream.listen((proc) {
+      _bufferingCtrl.add(
+        proc == ProcessingState.loading || proc == ProcessingState.buffering,
+      );
+      if (proc == ProcessingState.completed) {
+        _completedCtrl.add(null);
+      }
+    }));
+    _subs.add(_player.positionStream.listen((pos) {
+      _lastPosition = pos;
+      _positionCtrl.add(pos);
+    }));
+    _subs.add(_player.durationStream.listen((dur) {
+      _lastDuration = dur ?? Duration.zero;
+      _durationCtrl.add(_lastDuration);
+    }));
+    _subs.add(_player.playbackEventStream.listen(
+      (_) {},
+      onError: (Object e, StackTrace _) => _errorCtrl.add(e.toString()),
+    ));
+  }
+
+  final AudioPlayer _player;
+  final _playingCtrl = StreamController<bool>.broadcast();
+  final _bufferingCtrl = StreamController<bool>.broadcast();
+  final _positionCtrl = StreamController<Duration>.broadcast();
+  final _durationCtrl = StreamController<Duration>.broadcast();
+  final _completedCtrl = StreamController<void>.broadcast();
+  final _errorCtrl = StreamController<String>.broadcast();
+  final _skipNextCtrl = StreamController<void>.broadcast();
+  final _skipPrevCtrl = StreamController<void>.broadcast();
+  final List<StreamSubscription<dynamic>> _subs = [];
+  Duration _lastPosition = Duration.zero;
+  Duration _lastDuration = Duration.zero;
+  bool _lastPlaying = false;
+
+  @override
+  Stream<bool> get playingStream => _playingCtrl.stream;
+  @override
+  Stream<bool> get bufferingStream => _bufferingCtrl.stream;
+  @override
+  Stream<Duration> get positionStream => _positionCtrl.stream;
+  @override
+  Stream<Duration> get durationStream => _durationCtrl.stream;
+  @override
+  Stream<void> get completedStream => _completedCtrl.stream;
+  @override
+  Stream<String> get errorStream => _errorCtrl.stream;
+  @override
+  Stream<void> get skipNextRequestStream => _skipNextCtrl.stream;
+  @override
+  Stream<void> get skipPrevRequestStream => _skipPrevCtrl.stream;
+  @override
+  Duration get position => _lastPosition;
+  @override
+  Duration get duration => _lastDuration;
+  @override
+  bool get isPlaying => _lastPlaying;
+  @override
+  int? get androidAudioSessionId => _player.androidAudioSessionId;
+
+  @override
+  Future<void> loadAndPlay(
+    Song track, {
+    Duration startAt = Duration.zero,
+  }) async {
+    try {
+      if (track.streamUrl.startsWith('file://')) {
+        await _player.setFilePath(
+          track.streamUrl.substring(7),
+          initialPosition: startAt,
+        );
+      } else if (track.streamUrl.startsWith('/')) {
+        await _player.setFilePath(track.streamUrl, initialPosition: startAt);
+      } else {
+        await _player.setUrl(
+          track.streamUrl,
+          headers: track.streamHeaders.isNotEmpty ? track.streamHeaders : null,
+          initialPosition: startAt,
+        );
+      }
+      unawaited(
+        _player.play().catchError((Object e) {
+          if (e is! PlayerInterruptedException && !_errorCtrl.isClosed) {
+            _errorCtrl.add(e.toString());
+          }
+        }),
+      );
+    } on PlayerInterruptedException {
+      // Rapid track switch interrupted loading the previous track; not an error.
+    } catch (e) {
+      if (!_errorCtrl.isClosed) _errorCtrl.add(e.toString());
+    }
+  }
+
+  @override
+  Future<void> play() => _player.play();
+  @override
+  Future<void> pause() => _player.pause();
+  @override
+  Future<void> stop() => _player.stop();
+  @override
+  Future<void> seek(Duration position) => _player.seek(position);
+  @override
+  Future<void> setVolume(double volume) =>
+      _player.setVolume(volume.clamp(0.0, 1.0));
 
   @override
   Future<void> dispose() async {
@@ -307,6 +454,7 @@ class FakeAudioEngine implements AudioEngine {
   int? get androidAudioSessionId => null;
 
   void emitCompleted() => _completedCtrl.add(null);
+  void emitError(String message) => _errorCtrl.add(message);
   void emitSkipNext() => _skipNextCtrl.add(null);
   void emitSkipPrev() => _skipPrevCtrl.add(null);
 

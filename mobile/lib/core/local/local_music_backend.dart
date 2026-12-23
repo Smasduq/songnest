@@ -51,7 +51,7 @@ class LocalMusicBackend implements MusicBackend {
             documentsDirProvider ?? getApplicationDocumentsDirectory;
 
   static const int _kDownloadChunkBytes = 512 * 1024;
-  static const int _kMaxCandidates = 3;
+  static const int _kMaxCandidates = 5;
 
   final LocalMusicDatabase _db;
   final DeezerClient _deezer;
@@ -59,7 +59,9 @@ class LocalMusicBackend implements MusicBackend {
   final http.Client Function() _clientFactory;
   final Future<Directory> Function() _documentsDirProvider;
 
-  final Map<String, ({String url, DateTime expiresAt})> _urlCache = {};
+  final Map<String,
+      ({String url, String userAgent, bool isHls, DateTime expiresAt})>
+      _urlCache = {};
   final List<DownloadJob> _jobs = [];
   int _nextJobId = 1;
 
@@ -78,7 +80,7 @@ class LocalMusicBackend implements MusicBackend {
     return const HealthStatus(
       backend: 'on-device',
       authed: false,
-      ytDlp: 'youtube_explode_dart',
+      ytDlp: 'InnerTube (VISIONOS/IOS/ANDROID + HLS)',
       queueDepth: 0,
       cooldownSecs: 0,
     );
@@ -142,22 +144,31 @@ class LocalMusicBackend implements MusicBackend {
     // 3. Match YouTube video ID (try cached match first, then top ranked candidates).
     final yt = YoutubeExplode();
     try {
-      final cachedId = fresh ? null : await _db.getCachedMatch(dz);
+      final previousCachedId = await _db.getCachedMatch(dz);
+      if (fresh && previousCachedId != null && previousCachedId.isNotEmpty) {
+        _urlCache.remove(previousCachedId);
+      }
+
+      final cachedId = fresh ? null : previousCachedId;
       if (cachedId != null && cachedId.isNotEmpty) {
         final cached = _urlCache[cachedId];
-        if (!fresh &&
-            cached != null &&
-            DateTime.now().isBefore(cached.expiresAt)) {
-          return _songFromHit(hit, cached.url);
+        if (cached != null && DateTime.now().isBefore(cached.expiresAt)) {
+          return _songFromHit(hit, cached.url, userAgent: cached.userAgent);
         }
         try {
           final streamInfo =
               await _streamResolver.resolveAudio(cachedId, ytFallback: yt);
           _urlCache[cachedId] = (
             url: streamInfo.url,
+            userAgent: streamInfo.userAgent,
+            isHls: streamInfo.isHls,
             expiresAt: DateTime.now().add(const Duration(minutes: 45)),
           );
-          return _songFromHit(hit, streamInfo.url);
+          return _songFromHit(
+            hit,
+            streamInfo.url,
+            userAgent: streamInfo.userAgent,
+          );
         } catch (_) {
           // Stale or unavailable cached video: invalidate and fall back to search.
           _urlCache.remove(cachedId);
@@ -166,16 +177,26 @@ class LocalMusicBackend implements MusicBackend {
       }
 
       final candidates = await _matchYoutubeCandidates(yt, hit);
-      if (candidates.isEmpty) {
+      if (candidates.isEmpty &&
+          (previousCachedId == null || previousCachedId.isEmpty)) {
         throw const MusicApiException(
           'full track not found — try another song',
           statusCode: 404,
         );
       }
 
+      // On fresh retries, try other ranked candidates first, keeping the
+      // previously cached videoId as a final fallback in case it was merely an
+      // expired stream URL.
+      final ordered = <({String videoId, int score})>[
+        for (final c in candidates)
+          if (c.videoId != previousCachedId) c,
+        if (fresh && previousCachedId != null && previousCachedId.isNotEmpty)
+          (videoId: previousCachedId, score: 0),
+      ];
+
       Object? lastError;
-      for (final cand in candidates) {
-        if (cand.videoId == cachedId) continue;
+      for (final cand in ordered) {
         try {
           final streamInfo = await _streamResolver.resolveAudio(
             cand.videoId,
@@ -184,9 +205,15 @@ class LocalMusicBackend implements MusicBackend {
           await _db.saveMatch(dz, cand.videoId, cand.score);
           _urlCache[cand.videoId] = (
             url: streamInfo.url,
+            userAgent: streamInfo.userAgent,
+            isHls: streamInfo.isHls,
             expiresAt: DateTime.now().add(const Duration(minutes: 45)),
           );
-          return _songFromHit(hit, streamInfo.url);
+          return _songFromHit(
+            hit,
+            streamInfo.url,
+            userAgent: streamInfo.userAgent,
+          );
         } catch (e) {
           lastError = e;
         }
@@ -203,7 +230,12 @@ class LocalMusicBackend implements MusicBackend {
     }
   }
 
-  Song _songFromHit(SearchHit hit, String streamUrl) => Song(
+  Song _songFromHit(
+    SearchHit hit,
+    String streamUrl, {
+    String userAgent = '',
+  }) =>
+      Song(
         id: 'dz-${hit.dz}',
         title: hit.title,
         artist: hit.artist,
@@ -212,6 +244,8 @@ class LocalMusicBackend implements MusicBackend {
         coverUrl: hit.cover,
         streamUrl: streamUrl,
         deezerId: hit.dz,
+        streamHeaders:
+            userAgent.isNotEmpty ? {'User-Agent': userAgent} : const {},
       );
 
   Future<List<({String videoId, int score})>> _matchYoutubeCandidates(
@@ -225,18 +259,44 @@ class LocalMusicBackend implements MusicBackend {
     ];
 
     final seen = <String>{};
-    final candidates = <Video>[];
+    final candidates = <YouTubeSearchHit>[];
+
+    // 1. Fast direct InnerTube /youtubei/v1/search (avoids HTML scraping limits).
     for (final q in queries) {
       try {
-        final results = await yt.search
-            .search(q)
-            .timeout(const Duration(seconds: 15));
-        for (final v in results.take(8)) {
-          if (seen.add(v.id.value)) candidates.add(v);
+        final results = await _streamResolver.searchVideos(q, limit: 10);
+        for (final v in results) {
+          if (seen.add(v.videoId)) candidates.add(v);
         }
         if (candidates.length >= 6) break;
       } catch (_) {
         // Try next query.
+      }
+    }
+
+    // 2. Fallback to youtube_explode_dart search if InnerTube search returned few hits.
+    if (candidates.length < 3) {
+      for (final q in queries) {
+        try {
+          final results = await yt.search
+              .search(q)
+              .timeout(const Duration(seconds: 15));
+          for (final v in results.take(8)) {
+            if (seen.add(v.id.value)) {
+              candidates.add(
+                YouTubeSearchHit(
+                  videoId: v.id.value,
+                  title: v.title,
+                  author: v.author,
+                  durationSecs: v.duration?.inSeconds,
+                ),
+              );
+            }
+          }
+          if (candidates.length >= 6) break;
+        } catch (_) {
+          // Try next query.
+        }
       }
     }
     if (candidates.isEmpty) return const [];
@@ -254,7 +314,7 @@ class LocalMusicBackend implements MusicBackend {
       var score = 0;
 
       // Duration scoring
-      final durSecs = v.duration?.inSeconds;
+      final durSecs = v.durationSecs;
       if (durSecs != null && hit.duration > 0) {
         final diff = (durSecs - hit.duration).abs();
         if (diff <= 3) {
@@ -293,7 +353,7 @@ class LocalMusicBackend implements MusicBackend {
         }
       }
 
-      scored.add((videoId: v.id.value, score: score));
+      scored.add((videoId: v.videoId, score: score));
     }
 
     scored.sort((a, b) => b.score.compareTo(a.score));
@@ -382,10 +442,11 @@ class LocalMusicBackend implements MusicBackend {
     }
   }
 
-  /// Downloads a resolved audio stream to [destFile] using bounded 512 KB
+  /// Downloads a resolved audio stream to [musicDir] using bounded 512 KB
   /// HTTP `Range` chunks (avoiding YouTube's plain-GET throttling and stalls),
-  /// with `&range=` query fallback, per-chunk retry/resume, and multi-client
-  /// re-resolution if a client returns HTTP 403/410.
+  /// with `&range=` query fallback, HLS audio segment download support,
+  /// per-chunk retry/resume, and multi-client re-resolution if a client returns
+  /// HTTP 403/410.
   Future<({File file, String ext})> downloadAudioToDir({
     required int jobId,
     required int dz,
@@ -399,6 +460,16 @@ class LocalMusicBackend implements MusicBackend {
       ytFallback: ytFallback,
       excludeClients: excludedClients,
     );
+
+    if (streamInfo.isHls) {
+      return _downloadHlsAudioToDir(
+        jobId: jobId,
+        dz: dz,
+        videoId: videoId,
+        musicDir: musicDir,
+        streamInfo: streamInfo,
+      );
+    }
 
     var ext = streamInfo.ext;
     var tmpFile = File(p.join(musicDir.path, '.tmp-$jobId-$videoId.$ext'));
@@ -488,6 +559,17 @@ class LocalMusicBackend implements MusicBackend {
               ytFallback: ytFallback,
               excludeClients: excludedClients,
             );
+            if (nextStream.isHls) {
+              await closeSink();
+              if (await tmpFile.exists()) await tmpFile.delete();
+              return await _downloadHlsAudioToDir(
+                jobId: jobId,
+                dz: dz,
+                videoId: videoId,
+                musicDir: musicDir,
+                streamInfo: nextStream,
+              );
+            }
             // If container/length changed, restart from byte 0 cleanly.
             if (nextStream.ext != ext ||
                 (nextStream.contentLength > 0 &&
@@ -586,6 +668,133 @@ class LocalMusicBackend implements MusicBackend {
         await closeSink();
       } catch (_) {}
       if (await tmpFile.exists()) {
+        try {
+          await tmpFile.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    } finally {
+      dlClient.close();
+    }
+  }
+
+  /// Downloads an HLS audio-only `.m3u8` playlist segment-by-segment into a
+  /// single playable offline audio file (`.aac` for ADTS or `.m4a` for fMP4).
+  Future<({File file, String ext})> _downloadHlsAudioToDir({
+    required int jobId,
+    required int dz,
+    required String videoId,
+    required Directory musicDir,
+    required ResolvedAudioStream streamInfo,
+  }) async {
+    final dlClient = _clientFactory();
+    File? tmpFile;
+    IOSink? sink;
+    var sinkClosed = false;
+
+    Future<void> closeSink() async {
+      final activeSink = sink;
+      if (activeSink != null && !sinkClosed) {
+        sinkClosed = true;
+        await activeSink.flush();
+        await activeSink.close();
+      }
+    }
+
+    try {
+      final playlistRes = await dlClient
+          .get(
+            Uri.parse(streamInfo.url),
+            headers: {'User-Agent': streamInfo.userAgent},
+          )
+          .timeout(const Duration(seconds: 15));
+      if (playlistRes.statusCode < 200 || playlistRes.statusCode >= 300) {
+        throw MusicApiException(
+          'HLS playlist HTTP ${playlistRes.statusCode}',
+          statusCode: playlistRes.statusCode,
+        );
+      }
+
+      final playlistBody = playlistRes.body;
+      final segments = InnerTubeStreamResolver.extractHlsSegmentUrls(
+        playlistBody,
+        streamInfo.url,
+      );
+      if (segments.isEmpty) {
+        throw const MusicApiException('HLS playlist contained no audio segments');
+      }
+
+      final ext = playlistBody.contains('#EXT-X-MAP:') ? 'm4a' : 'aac';
+      tmpFile = File(p.join(musicDir.path, '.tmp-$jobId-$videoId.$ext'));
+      if (await tmpFile.exists()) await tmpFile.delete();
+      sink = tmpFile.openWrite();
+
+      var received = 0;
+      for (var i = 0; i < segments.length; i++) {
+        final segUrl = segments[i];
+        http.Response? segRes;
+        for (var attempt = 0; attempt < 3; attempt++) {
+          try {
+            final res = await dlClient
+                .get(
+                  Uri.parse(segUrl),
+                  headers: {
+                    'User-Agent': streamInfo.userAgent,
+                    'Accept-Encoding': 'identity',
+                  },
+                )
+                .timeout(const Duration(seconds: 20));
+            if (res.statusCode >= 200 && res.statusCode < 300) {
+              segRes = res;
+              break;
+            }
+            if (attempt == 2) {
+              throw MusicApiException(
+                'HLS segment HTTP ${res.statusCode}',
+                statusCode: res.statusCode,
+              );
+            }
+          } on TimeoutException {
+            if (attempt == 2) rethrow;
+          } on SocketException {
+            if (attempt == 2) rethrow;
+          }
+          await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
+        }
+
+        final bytes = segRes!.bodyBytes;
+        if (bytes.isNotEmpty) {
+          sink.add(bytes);
+          received += bytes.length;
+        }
+        final pct =
+            (10 + ((i + 1) / segments.length) * 84).round().clamp(10, 94);
+        _upsertJob(
+          DownloadJob(
+            id: jobId,
+            deezerId: dz,
+            videoId: videoId,
+            status: 'active',
+            progress: pct,
+            error: '',
+          ),
+        );
+      }
+
+      await closeSink();
+      if (received <= 0) {
+        throw const MusicApiException('HLS audio download returned empty file');
+      }
+
+      final finalFile = File(p.join(musicDir.path, '$videoId.$ext'));
+      if (await finalFile.exists()) await finalFile.delete();
+      await tmpFile.rename(finalFile.path);
+      return (file: finalFile, ext: ext);
+    } catch (_) {
+      try {
+        await closeSink();
+      } catch (_) {}
+      if (tmpFile != null && await tmpFile.exists()) {
         try {
           await tmpFile.delete();
         } catch (_) {}
@@ -860,14 +1069,14 @@ class LocalMusicBackend implements MusicBackend {
     return const DownloaderStatus(
       backend: 'on-device',
       binarySource: 'built-in Dart',
-      path: 'youtube_explode_dart + Deezer + LRCLIB',
-      version: '3.1.0',
-      latestKnownVersion: '3.1.0',
+      path: 'InnerTube (VISIONOS/IOS/ANDROID + HLS) + Deezer + LRCLIB',
+      version: '3.2.0',
+      latestKnownVersion: '3.2.0',
       updateAvailable: false,
       lastCheckAt: 0,
       health: 'ok',
       lastError: '',
-      ffmpeg: 'not required (direct m4a/aac streams)',
+      ffmpeg: 'not required (direct m4a/aac/HLS streams)',
       jsRuntimes: [],
       jsRuntimeInUse: 'native Dart',
       jsRuntimeSetting: 'auto',

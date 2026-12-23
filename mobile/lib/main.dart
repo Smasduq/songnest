@@ -30,7 +30,7 @@ Future<void> main() async {
   try {
     audioEngine = await SongnestAudioHandler.init();
   } catch (_) {
-    audioEngine = FakeAudioEngine();
+    audioEngine = DirectJustAudioEngine();
   }
 
   runApp(

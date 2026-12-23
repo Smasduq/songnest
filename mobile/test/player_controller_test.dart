@@ -155,4 +155,62 @@ void main() {
     expect(container.read(playerProvider).currentTrack?.id, 'dz-99');
     expect(container.read(playerProvider).resolving, isFalse);
   });
+
+  test('stream error recovery re-resolves a fresh stream URL without looping',
+      () async {
+    var resolveCount = 0;
+    final seenFreshFlags = <bool>[];
+    final container = ProviderContainer(
+      overrides: [
+        prefsStoreProvider.overrideWithValue(prefs),
+        audioEngineProvider.overrideWithValue(engine),
+        musicApiProvider.overrideWithValue(
+          MusicApiClient(
+            baseUrlProvider: () => 'http://127.0.0.1:8787',
+            clientFactory: () => MockClient((req) async {
+              if (!req.url.path.contains('/api/resolve')) {
+                return http.Response('[]', 200);
+              }
+              resolveCount++;
+              seenFreshFlags.add(req.url.queryParameters['fresh'] == '1');
+              return http.Response(
+                jsonEncode({
+                  'dz': 99,
+                  'title': 'Diamonds',
+                  'artist': 'Rihanna',
+                  'album': 'Unapologetic',
+                  'duration': 225,
+                  'cover': '',
+                  'video_id': 'vid$resolveCount',
+                  'stream': '/stream/vid$resolveCount',
+                }),
+                200,
+              );
+            }),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final ctrl = container.read(playerProvider.notifier);
+    await ctrl.playDz(99, hint: _song('dz-99', dz: 99, stream: ''));
+    expect(engine.lastLoaded?.streamUrl, 'http://127.0.0.1:8787/stream/vid1');
+
+    // Simulate a mid-stream HTTP 403 error at 15s.
+    engine.setFakePosition(const Duration(seconds: 15));
+    engine.emitError('HttpDataSourceException: Response code: 403');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(resolveCount, 2);
+    expect(seenFreshFlags, [false, true]);
+    expect(engine.lastLoaded?.streamUrl, 'http://127.0.0.1:8787/stream/vid2');
+    expect(engine.position, const Duration(seconds: 15));
+
+    // A second error does not loop infinitely; it surfaces the error cleanly.
+    engine.emitError('HttpDataSourceException: Response code: 403');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(resolveCount, 2);
+    expect(container.read(playerProvider).error, isNotNull);
+  });
 }

@@ -9,6 +9,7 @@ class Song {
     required this.coverUrl,
     required this.streamUrl,
     this.deezerId,
+    this.streamHeaders = const {},
   });
 
   final String id;
@@ -24,6 +25,10 @@ class Song {
   /// Deezer ID when known (search hits, library rows); null otherwise.
   final int? deezerId;
 
+  /// Optional HTTP headers (e.g. matching User-Agent) required when streaming
+  /// [streamUrl] via ExoPlayer / `just_audio`.
+  final Map<String, String> streamHeaders;
+
   Song copyWith({
     String? id,
     String? title,
@@ -34,6 +39,7 @@ class Song {
     String? streamUrl,
     int? deezerId,
     bool clearDeezerId = false,
+    Map<String, String>? streamHeaders,
   }) {
     return Song(
       id: id ?? this.id,
@@ -44,6 +50,7 @@ class Song {
       coverUrl: coverUrl ?? this.coverUrl,
       streamUrl: streamUrl ?? this.streamUrl,
       deezerId: clearDeezerId ? null : (deezerId ?? this.deezerId),
+      streamHeaders: streamHeaders ?? this.streamHeaders,
     );
   }
 

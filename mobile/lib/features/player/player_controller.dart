@@ -990,17 +990,52 @@ class PlayerController extends Notifier<PlayerState> {
 
   void _recoverStream() {
     if (_retriesLeft <= 0) {
+      const msg = 'Stream failed. Check connection or try another track.';
       state = state.copyWith(
         buffering: false,
-        error: 'Stream failed. Check connection or try another track.',
+        playing: false,
+        error: msg,
       );
+      ref.read(toastProvider.notifier).show(msg);
       return;
     }
     _retriesLeft--;
     final track = state.currentTrack;
-    if (track != null && track.streamUrl.isNotEmpty) {
+    if (track == null) return;
+    final resumeAt = _engine.position;
+    final dz = track.deezerId ?? dzOf(track);
+    if (track.streamUrl.startsWith('http') && dz != null) {
+      final g = _generation;
+      state = state.copyWith(buffering: true, clearError: true);
+      unawaited(
+        ref
+            .read(musicApiProvider)
+            .resolveTrack(dz, fresh: true)
+            .then((freshSong) async {
+          if (_disposed || g != _generation) return;
+          final nextQ = [...state.queue];
+          final qi = nextQ.indexWhere((t) => t.id == track.id);
+          if (qi >= 0) {
+            nextQ[qi] = freshSong;
+            state = state.copyWith(queue: nextQ);
+          }
+          await _engine.loadAndPlay(freshSong, startAt: resumeAt);
+        }).catchError((_) {
+          if (_disposed || g != _generation) return;
+          const msg = 'Stream failed. Check connection or try another track.';
+          state = state.copyWith(
+            buffering: false,
+            playing: false,
+            error: msg,
+          );
+          ref.read(toastProvider.notifier).show(msg);
+        }),
+      );
+      return;
+    }
+    if (track.streamUrl.isNotEmpty) {
       state = state.copyWith(buffering: true);
-      unawaited(_engine.loadAndPlay(track, startAt: _engine.position));
+      unawaited(_engine.loadAndPlay(track, startAt: resumeAt));
     }
   }
 
