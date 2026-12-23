@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::process::Command;
 use std::sync::RwLock;
 
+mod playlists;
+
 #[cfg(feature = "songnestpy")]
 use songnest_extract::{Extractor, SongnestPyExtractor};
 
@@ -1639,6 +1641,7 @@ fn ensure_schema(db: &rusqlite::Connection) -> anyhow::Result<()> {
         instrumental INTEGER NOT NULL DEFAULT 0,
         fetched_at INTEGER NOT NULL, offset_ms INTEGER NOT NULL DEFAULT 0)",
     )?;
+    playlists::ensure_playlist_schema(db)?;
     Ok(())
 }
 
@@ -3949,6 +3952,26 @@ async fn serve(backend: Backend, port: u16) -> anyhow::Result<()> {
         .route("/api/resolve", get(api_resolve))
         .route("/api/lyrics", get(api_lyrics))
         .route("/api/lyrics/offset", post(api_lyrics_offset))
+        .route(
+            "/api/playlists",
+            get(playlists::api_playlists).post(playlists::api_create_playlist),
+        )
+        .route(
+            "/api/playlists/:id",
+            get(playlists::api_get_playlist).delete(playlists::api_delete_playlist),
+        )
+        .route(
+            "/api/playlists/:id/tracks",
+            post(playlists::api_add_playlist_tracks),
+        )
+        .route(
+            "/api/playlists/:id/tracks/:dz",
+            delete(playlists::api_remove_playlist_track),
+        )
+        .route(
+            "/api/import/spotify/preview",
+            post(playlists::api_spotify_preview),
+        )
         .layer(CorsLayer::very_permissive())
         .with_state(state);
     axum::serve(listener, app).await?;
