@@ -10,6 +10,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.ryanheise.audioservice.AudioServiceActivity
+import com.songnest.app.widget.WidgetBridge
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
@@ -82,5 +83,10 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+        val widgetBridge = WidgetBridge(this)
+        MethodChannel(messenger, "com.songnest.app/widget")
+            .setMethodCallHandler(widgetBridge)
+        EventChannel(messenger, "com.songnest.app/widget_actions")
+            .setStreamHandler(widgetBridge)
     }
 }

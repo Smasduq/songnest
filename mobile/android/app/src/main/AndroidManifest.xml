@@ -57,6 +57,66 @@
             </intent-filter>
         </receiver>
 
+        <!-- Songnest Home Screen Widgets (4 styles) -->
+        <receiver
+            android:name=".widget.SongnestCompactWidgetProvider"
+            android:label="@string/widget_label_compact"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_compact" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SongnestAuroraWidgetProvider"
+            android:label="@string/widget_label_aurora"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_aurora" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SongnestVinylWidgetProvider"
+            android:label="@string/widget_label_vinyl"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_vinyl" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SongnestGlassWidgetProvider"
+            android:label="@string/widget_label_glass"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_glass" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SongnestWidgetActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.songnest.app.widget.ACTION_PLAY_PAUSE" />
+                <action android:name="com.songnest.app.widget.ACTION_NEXT" />
+                <action android:name="com.songnest.app.widget.ACTION_PREVIOUS" />
+                <action android:name="com.songnest.app.widget.ACTION_TOGGLE_LIKE" />
+            </intent-filter>
+        </receiver>
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
