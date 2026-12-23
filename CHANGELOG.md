@@ -3,7 +3,9 @@
 Songnest is a cross-platform music library and player built in Rust.
 Releases are cut from tags like `v0.2.0`.
 
-## Unreleased
+## v0.5.0 — 2026-12-23
+
+First release of the native Flutter Android app with standalone on-device playback, reliable chunked offline downloads, and automated multi-platform GitHub Releases.
 
 ### Features
 
@@ -15,7 +17,7 @@ Releases are cut from tags like `v0.2.0`.
 - Automated GitHub Releases workflow (`Release Songnest`) now builds and
   publishes Flutter Android APKs (`arm64`, `armv7`, and `universal`) alongside
   desktop installers on every `v*` tag or manual dispatch, and points in-app
-  update checks to `Icedmist/songnest`.
+  update checks to `Icedmist/songnest`. by @Icedmist in #24
 
 ### Fixes
 
@@ -24,7 +26,7 @@ Releases are cut from tags like `v0.2.0`.
   downloads with `&range=` query fallback, multi-client (`ANDROID_VR` →
   `ANDROID` → `IOS` → `youtube_explode_dart`) re-resolution on HTTP 403/410,
   multi-candidate YouTube matching when the top result is unplayable,
-  automatic temporary-file cleanup, and clearer error toasts.
+  automatic temporary-file cleanup, and clearer error toasts. by @Icedmist in #24
 - Windows (and every desktop platform) now looks for the bundled backend
   next to the running app as well as in the resource directory, and never
   falls back to the build machine's `target/` path. Release builds no
@@ -32,10 +34,12 @@ Releases are cut from tags like `v0.2.0`.
   spawn itself. The backend is restarted if it exits, and a launch failure
   now shows the searched paths on the offline screen instead of a silent
   "offline", with diagnostics in `songnest.log`/`backend.log` in the app
-  data folder.
+  data folder. by @Smasduq
 - `npm run desktop:build` works on Windows: the sidecar is built and copied
   by a small Node script instead of a Unix-only `cp`. The release workflow
-  also fails if the Windows installer is missing `bin/songnest.exe`.
+  also fails if the Windows installer is missing `bin/songnest.exe`. by @Smasduq
+
+**Full Changelog**: https://github.com/Icedmist/songnest/compare/v0.4.3...v0.5.0
 
 
 ## v0.4.3 — 2026-11-10
