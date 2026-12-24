@@ -1,10 +1,8 @@
 import {
   CircleUserRound,
-  Disc3,
   Heart,
   Home,
   Library,
-  ListMusic,
   Search,
   Wrench,
 } from "lucide-react";
@@ -43,7 +41,6 @@ export function Sidebar({
   onNavigate,
   libraryCount,
   likedCount,
-  playlistCount,
   accountEmail,
   onOpenAccount,
 }: Props) {

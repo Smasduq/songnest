@@ -203,7 +203,7 @@ export default function App() {
       ? "grid grid-cols-[minmax(0,1fr)] gap-3 2xl:grid-cols-[repeat(2,minmax(0,1fr))]"
       : "space-y-1";
 
-  const [loading, setLoading] = useState(true);
+  const [_loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -469,7 +469,23 @@ export default function App() {
     setPlaylistLoading(true);
     try {
       const full = await fetchPlaylist(id);
-      setOpenPlaylist(full);
+      setOpenPlaylist({
+        id: full.id,
+        name: full.name,
+        source_url: full.source_url,
+        cover_url: full.cover_url,
+        track_count: full.tracks.length,
+        cover: full.cover_url,
+        created_at: full.created_at,
+        tracks: full.tracks.map((t) => ({
+          key: t.key ?? `dz:${t.dz}`,
+          title: t.title,
+          artist: t.artist,
+          album: t.album,
+          cover: t.cover,
+          duration: t.duration,
+        })),
+      });
     } catch {
       showToast("Couldn't load playlist");
     } finally {
@@ -493,7 +509,23 @@ export default function App() {
     try {
       await removeSongFromPlaylist(playlistId, key);
       const updated = await fetchPlaylist(playlistId);
-      setOpenPlaylist(updated);
+      setOpenPlaylist({
+        id: updated.id,
+        name: updated.name,
+        source_url: updated.source_url,
+        cover_url: updated.cover_url,
+        track_count: updated.tracks.length,
+        cover: updated.cover_url,
+        created_at: updated.created_at,
+        tracks: updated.tracks.map((t) => ({
+          key: t.key ?? `dz:${t.dz}`,
+          title: t.title,
+          artist: t.artist,
+          album: t.album,
+          cover: t.cover,
+          duration: t.duration,
+        })),
+      });
       await refreshPlaylists();
       showToast("Removed from playlist");
     } catch {

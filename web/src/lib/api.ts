@@ -794,7 +794,7 @@ export interface PlaylistDetail {
   source_url: string;
   cover_url: string;
   created_at: number;
-  tracks: SearchHit[];
+  tracks: (SearchHit & { key?: string })[];
 }
 
 export interface SpotifyTrackPreview {

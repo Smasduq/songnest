@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::IntoResponse,
     Json,
@@ -11,6 +11,16 @@ use crate::{word_tokens, AppState, DzSearch, DzTrack};
 
 const BROWSER_UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+fn table_columns(db: &rusqlite::Connection, table: &str) -> anyhow::Result<Vec<String>> {
+    let mut stmt = db.prepare(&format!("PRAGMA table_info({table})"))?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+    Ok(rows.filter_map(|r| r.ok()).collect())
+}
+
+/// Create/upgrade the playlist tables. Older builds used `key`-based rows
+/// (`dz:<id>` / `db:<id>`); a newer branch briefly created `deezer_id`-based
+/// rows instead. Both are migrated to the key form so existing libraries keep
+/// their playlists and the API can serve Deezer and local tracks alike.
 pub(crate) fn ensure_playlist_schema(db: &rusqlite::Connection) -> anyhow::Result<()> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS playlists (
@@ -18,27 +28,110 @@ pub(crate) fn ensure_playlist_schema(db: &rusqlite::Connection) -> anyhow::Resul
             name TEXT NOT NULL,
             source_url TEXT NOT NULL DEFAULT '',
             cover_url TEXT NOT NULL DEFAULT '',
-            created_at INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS playlist_tracks (
-            playlist_id INTEGER NOT NULL,
-            position INTEGER NOT NULL,
-            deezer_id INTEGER NOT NULL,
-            title TEXT NOT NULL,
-            artist TEXT NOT NULL,
-            album TEXT NOT NULL DEFAULT '',
-            duration INTEGER NOT NULL DEFAULT 0,
-            cover TEXT NOT NULL DEFAULT '',
-            PRIMARY KEY (playlist_id, deezer_id)
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL DEFAULT 0
         );",
     )?;
+    let pcols = table_columns(db, "playlists")?;
+    if !pcols.iter().any(|c| c == "source_url") {
+        db.execute(
+            "ALTER TABLE playlists ADD COLUMN source_url TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+    if !pcols.iter().any(|c| c == "cover_url") {
+        db.execute(
+            "ALTER TABLE playlists ADD COLUMN cover_url TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+    if !pcols.iter().any(|c| c == "updated_at") {
+        db.execute(
+            "ALTER TABLE playlists ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
+
+    let tcols = table_columns(db, "playlist_tracks")?;
+    if tcols.is_empty() {
+        db.execute_batch(
+            "CREATE TABLE playlist_tracks (
+                playlist_id INTEGER NOT NULL,
+                key TEXT NOT NULL,
+                title TEXT NOT NULL,
+                artist TEXT NOT NULL DEFAULT '',
+                album TEXT NOT NULL DEFAULT '',
+                cover TEXT NOT NULL DEFAULT '',
+                duration INTEGER NOT NULL DEFAULT 0,
+                position INTEGER NOT NULL,
+                added_at INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (playlist_id, key)
+            );",
+        )?;
+    } else if !tcols.iter().any(|c| c == "key") {
+        db.execute_batch(
+            "CREATE TABLE playlist_tracks_migrated (
+                playlist_id INTEGER NOT NULL,
+                key TEXT NOT NULL,
+                title TEXT NOT NULL,
+                artist TEXT NOT NULL DEFAULT '',
+                album TEXT NOT NULL DEFAULT '',
+                cover TEXT NOT NULL DEFAULT '',
+                duration INTEGER NOT NULL DEFAULT 0,
+                position INTEGER NOT NULL,
+                added_at INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (playlist_id, key)
+            );
+            INSERT OR IGNORE INTO playlist_tracks_migrated
+                (playlist_id, key, title, artist, album, cover, duration, position, added_at)
+            SELECT playlist_id, 'dz:' || deezer_id, title, artist, album, cover, duration, position, 0
+            FROM playlist_tracks;
+            DROP TABLE playlist_tracks;
+            ALTER TABLE playlist_tracks_migrated RENAME TO playlist_tracks;",
+        )?;
+    } else {
+        if !tcols.iter().any(|c| c == "position") {
+            db.execute(
+                "ALTER TABLE playlist_tracks ADD COLUMN position INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
+        if !tcols.iter().any(|c| c == "added_at") {
+            db.execute(
+                "ALTER TABLE playlist_tracks ADD COLUMN added_at INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
+    }
     Ok(())
+}
+
+fn normalize_playlist_name(raw: &str) -> Option<String> {
+    let name = raw.trim();
+    if name.is_empty() || name.chars().count() > 120 {
+        return None;
+    }
+    Some(name.to_string())
+}
+
+fn normalize_playlist_key(raw: &str) -> Option<String> {
+    let key = raw.trim();
+    let digits = key
+        .strip_prefix("dz:")
+        .or_else(|| key.strip_prefix("db:"))?;
+    if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
+        Some(key.to_string())
+    } else {
+        None
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct PlaylistTrackInput {
+    #[serde(default)]
     pub dz: i64,
     pub title: String,
+    #[serde(default)]
     pub artist: String,
     #[serde(default)]
     pub album: String,
@@ -59,9 +152,34 @@ pub(crate) struct CreatePlaylistBody {
     pub tracks: Vec<PlaylistTrackInput>,
 }
 
-#[derive(Debug, Deserialize)]
+/// Accepts both the current batch shape (`{ tracks: [...] }`) and the older
+/// single-track shape (`{ key, title, artist, ... }`).
+#[derive(Debug, Deserialize, Default)]
 pub(crate) struct AddTracksBody {
+    #[serde(default)]
     pub tracks: Vec<PlaylistTrackInput>,
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub artist: String,
+    #[serde(default)]
+    pub album: String,
+    #[serde(default)]
+    pub cover: String,
+    #[serde(default)]
+    pub duration: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct RenamePlaylistBody {
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct RemoveTrackQuery {
+    pub key: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,17 +234,26 @@ pub(crate) async fn api_playlists(State(s): State<AppState>) -> impl IntoRespons
     let rows: Vec<serde_json::Value> = db
         .prepare(
             "SELECT p.id, p.name, p.source_url, p.cover_url, p.created_at,
-                    (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = p.id) AS track_count
+                    (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = p.id) AS track_count,
+                    COALESCE(
+                        NULLIF(p.cover_url, ''),
+                        (SELECT cover FROM playlist_tracks
+                         WHERE playlist_id = p.id AND cover != ''
+                         ORDER BY position ASC LIMIT 1),
+                        ''
+                    ) AS cover
              FROM playlists p
              ORDER BY p.created_at DESC, p.id DESC",
         )
         .map(|mut st| {
             st.query_map([], |r| {
+                let cover: String = r.get(6)?;
                 Ok(serde_json::json!({
                     "id": r.get::<_, i64>(0)?,
                     "name": r.get::<_, String>(1)?,
                     "source_url": r.get::<_, String>(2)?,
-                    "cover_url": r.get::<_, String>(3)?,
+                    "cover_url": cover,
+                    "cover": cover,
                     "created_at": r.get::<_, i64>(4)?,
                     "track_count": r.get::<_, i64>(5)?,
                 }))
@@ -143,10 +270,9 @@ pub(crate) async fn api_create_playlist(
     State(s): State<AppState>,
     Json(body): Json<CreatePlaylistBody>,
 ) -> impl IntoResponse {
-    let name = body.name.trim();
-    if name.is_empty() {
+    let Some(name) = normalize_playlist_name(&body.name) else {
         return (StatusCode::BAD_REQUEST, "playlist name is required").into_response();
-    }
+    };
     let cover_url = if !body.cover_url.trim().is_empty() {
         body.cover_url.trim().to_string()
     } else {
@@ -164,8 +290,8 @@ pub(crate) async fn api_create_playlist(
     };
     if tx
         .execute(
-            "INSERT INTO playlists (name, source_url, cover_url, created_at)
-             VALUES (?1, ?2, ?3, strftime('%s','now'))",
+            "INSERT INTO playlists (name, source_url, cover_url, created_at, updated_at)
+             VALUES (?1, ?2, ?3, strftime('%s','now'), strftime('%s','now'))",
             rusqlite::params![name, body.source_url.trim(), cover_url],
         )
         .is_err()
@@ -178,20 +304,21 @@ pub(crate) async fn api_create_playlist(
         if t.dz <= 0 || t.title.trim().is_empty() {
             continue;
         }
+        let key = format!("dz:{}", t.dz);
         if tx
             .execute(
                 "INSERT OR IGNORE INTO playlist_tracks
-                 (playlist_id, position, deezer_id, title, artist, album, duration, cover)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (playlist_id, key, title, artist, album, cover, duration, position, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, strftime('%s','now'))",
                 rusqlite::params![
                     playlist_id,
-                    idx as i64,
-                    t.dz,
+                    key,
                     t.title.trim(),
                     t.artist.trim(),
                     t.album.trim(),
+                    t.cover.trim(),
                     t.duration,
-                    t.cover.trim()
+                    idx as i64
                 ],
             )
             .is_ok()
@@ -199,13 +326,23 @@ pub(crate) async fn api_create_playlist(
             inserted += 1;
         }
     }
+    let created_at: i64 = tx
+        .query_row(
+            "SELECT created_at FROM playlists WHERE id = ?1",
+            [playlist_id],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
     if tx.commit().is_err() {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
     Json(serde_json::json!({
         "id": playlist_id,
         "name": name,
+        "source_url": body.source_url.trim(),
         "cover_url": cover_url,
+        "cover": cover_url,
+        "created_at": created_at,
         "track_count": inserted,
     }))
     .into_response()
@@ -228,15 +365,21 @@ pub(crate) async fn api_get_playlist(
     };
     let tracks: Vec<serde_json::Value> = db
         .prepare(
-            "SELECT deezer_id, title, artist, album, duration, cover
+            "SELECT key, title, artist, album, duration, cover
              FROM playlist_tracks
              WHERE playlist_id = ?1
-             ORDER BY position ASC",
+             ORDER BY position ASC, added_at ASC",
         )
         .map(|mut st| {
             st.query_map([pid], |r| {
+                let key: String = r.get(0)?;
+                let dz = key
+                    .strip_prefix("dz:")
+                    .and_then(|n| n.parse::<i64>().ok())
+                    .unwrap_or(0);
                 Ok(serde_json::json!({
-                    "dz": r.get::<_, i64>(0)?,
+                    "key": key,
+                    "dz": dz,
                     "title": r.get::<_, String>(1)?,
                     "artist": r.get::<_, String>(2)?,
                     "album": r.get::<_, String>(3)?,
@@ -250,15 +393,52 @@ pub(crate) async fn api_get_playlist(
         })
         .unwrap_or_default();
 
+    let cover = if cover_url.trim().is_empty() {
+        tracks
+            .iter()
+            .find_map(|t| t.get("cover").and_then(|c| c.as_str()))
+            .filter(|c| !c.is_empty())
+            .unwrap_or("")
+            .to_string()
+    } else {
+        cover_url.clone()
+    };
+
     Json(serde_json::json!({
         "id": pid,
         "name": name,
         "source_url": source_url,
-        "cover_url": cover_url,
+        "cover_url": cover,
+        "cover": cover,
         "created_at": created_at,
+        "track_count": tracks.len(),
         "tracks": tracks,
     }))
     .into_response()
+}
+
+pub(crate) async fn api_rename_playlist(
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Json(body): Json<RenamePlaylistBody>,
+) -> impl IntoResponse {
+    let Some(name) = normalize_playlist_name(&body.name) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let n = s
+        .db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE playlists SET name = ?1, updated_at = strftime('%s','now')
+             WHERE id = ?2",
+            rusqlite::params![name, id],
+        )
+        .unwrap_or(0);
+    if n == 0 {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    Json(serde_json::json!({ "id": id, "name": name })).into_response()
 }
 
 pub(crate) async fn api_delete_playlist(
@@ -282,6 +462,38 @@ pub(crate) async fn api_add_playlist_tracks(
     Path(id): Path<i64>,
     Json(body): Json<AddTracksBody>,
 ) -> impl IntoResponse {
+    let mut entries: Vec<(String, String, String, String, String, i64)> = Vec::new();
+    for t in &body.tracks {
+        if t.dz <= 0 || t.title.trim().is_empty() {
+            continue;
+        }
+        entries.push((
+            format!("dz:{}", t.dz),
+            t.title.trim().to_string(),
+            t.artist.clone(),
+            t.album.clone(),
+            t.cover.clone(),
+            t.duration,
+        ));
+    }
+    if entries.is_empty() && !body.key.trim().is_empty() {
+        if let Some(key) = normalize_playlist_key(&body.key) {
+            if !body.title.trim().is_empty() {
+                entries.push((
+                    key,
+                    body.title.trim().to_string(),
+                    body.artist.clone(),
+                    body.album.clone(),
+                    body.cover.clone(),
+                    body.duration,
+                ));
+            }
+        }
+    }
+    if entries.is_empty() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+
     let mut db = s.db.lock().unwrap();
     let exists: bool = db
         .query_row("SELECT 1 FROM playlists WHERE id = ?1", [id], |_| Ok(()))
@@ -301,24 +513,21 @@ pub(crate) async fn api_add_playlist_tracks(
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     let mut added = 0usize;
-    for (offset, t) in body.tracks.iter().enumerate() {
-        if t.dz <= 0 || t.title.trim().is_empty() {
-            continue;
-        }
+    for (offset, (key, title, artist, album, cover, duration)) in entries.iter().enumerate() {
         if tx
             .execute(
                 "INSERT OR IGNORE INTO playlist_tracks
-                 (playlist_id, position, deezer_id, title, artist, album, duration, cover)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (playlist_id, key, title, artist, album, cover, duration, position, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, strftime('%s','now'))",
                 rusqlite::params![
                     id,
-                    start_pos + offset as i64,
-                    t.dz,
-                    t.title.trim(),
-                    t.artist.trim(),
-                    t.album.trim(),
-                    t.duration,
-                    t.cover.trim()
+                    key,
+                    title,
+                    artist,
+                    album,
+                    cover,
+                    duration,
+                    start_pos + offset as i64
                 ],
             )
             .is_ok()
@@ -326,26 +535,55 @@ pub(crate) async fn api_add_playlist_tracks(
             added += 1;
         }
     }
+    tx.execute(
+        "UPDATE playlists SET updated_at = strftime('%s','now') WHERE id = ?1",
+        [id],
+    )
+    .ok();
     if tx.commit().is_err() {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
-    Json(serde_json::json!({ "added": added })).into_response()
+    Json(serde_json::json!({ "added": added > 0, "count": added })).into_response()
+}
+
+pub(crate) async fn api_remove_playlist_track_by_key(
+    State(s): State<AppState>,
+    Path(id): Path<i64>,
+    Query(q): Query<RemoveTrackQuery>,
+) -> impl IntoResponse {
+    let Some(key) = q.key.as_deref().and_then(normalize_playlist_key) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let db = s.db.lock().unwrap();
+    db.execute(
+        "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND key = ?2",
+        rusqlite::params![id, key],
+    )
+    .ok();
+    db.execute(
+        "UPDATE playlists SET updated_at = strftime('%s','now') WHERE id = ?1",
+        [id],
+    )
+    .ok();
+    Json(serde_json::json!({ "removed": true })).into_response()
 }
 
 pub(crate) async fn api_remove_playlist_track(
     State(s): State<AppState>,
     Path((id, dz)): Path<(i64, i64)>,
 ) -> impl IntoResponse {
+    let key = format!("dz:{dz}");
     let db = s.db.lock().unwrap();
-    let changed = db
-        .execute(
-            "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND deezer_id = ?2",
-            rusqlite::params![id, dz],
-        )
-        .unwrap_or(0);
-    if changed == 0 {
-        return StatusCode::NOT_FOUND.into_response();
-    }
+    db.execute(
+        "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND key = ?2",
+        rusqlite::params![id, key],
+    )
+    .ok();
+    db.execute(
+        "UPDATE playlists SET updated_at = strftime('%s','now') WHERE id = ?1",
+        [id],
+    )
+    .ok();
     Json(serde_json::json!({ "removed": true })).into_response()
 }
 
@@ -880,6 +1118,7 @@ mod tests {
                 name: "M83".to_string(),
             },
             album: DzAlbum {
+                id: 0,
                 title: "Hurry Up, We're Dreaming".to_string(),
                 cover_big: String::new(),
             },
@@ -896,6 +1135,7 @@ mod tests {
                 name: "Random Cover".to_string(),
             },
             album: DzAlbum {
+                id: 0,
                 title: "Covers".to_string(),
                 cover_big: String::new(),
             },
@@ -921,5 +1161,78 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM playlists", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn playlist_schema_upgrades_old_tables() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE playlists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE playlist_tracks (
+                playlist_id INTEGER NOT NULL, key TEXT NOT NULL,
+                title TEXT NOT NULL, artist TEXT NOT NULL DEFAULT '',
+                album TEXT NOT NULL DEFAULT '', cover TEXT NOT NULL DEFAULT '',
+                duration INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL,
+                added_at INTEGER NOT NULL, PRIMARY KEY (playlist_id, key)
+            );
+            INSERT INTO playlists (id, name, created_at, updated_at) VALUES (1, 'Old', 1, 1);
+            INSERT INTO playlist_tracks (playlist_id, key, title, position, added_at)
+                VALUES (1, 'dz:42', 'Song', 0, 1);",
+        )
+        .unwrap();
+        ensure_playlist_schema(&conn).unwrap();
+        let (source, cover): (String, String) = conn
+            .query_row(
+                "SELECT source_url, cover_url FROM playlists WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(source, "");
+        assert_eq!(cover, "");
+        let key: String = conn
+            .query_row(
+                "SELECT key FROM playlist_tracks WHERE playlist_id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(key, "dz:42");
+    }
+
+    #[test]
+    fn playlist_schema_migrates_deezer_id_tracks() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE playlists (
+                id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+                source_url TEXT NOT NULL DEFAULT '',
+                cover_url TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+            );
+            CREATE TABLE playlist_tracks (
+                playlist_id INTEGER NOT NULL, position INTEGER NOT NULL,
+                deezer_id INTEGER NOT NULL, title TEXT NOT NULL,
+                artist TEXT NOT NULL, album TEXT NOT NULL DEFAULT '',
+                duration INTEGER NOT NULL DEFAULT 0, cover TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (playlist_id, deezer_id)
+            );
+            INSERT INTO playlists (id, name, created_at) VALUES (1, 'New', 1);
+            INSERT INTO playlist_tracks (playlist_id, position, deezer_id, title, artist)
+                VALUES (1, 0, 77, 'Song', 'Artist');",
+        )
+        .unwrap();
+        ensure_playlist_schema(&conn).unwrap();
+        let (key, title): (String, String) = conn
+            .query_row(
+                "SELECT key, title FROM playlist_tracks WHERE playlist_id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(key, "dz:77");
+        assert_eq!(title, "Song");
     }
 }
