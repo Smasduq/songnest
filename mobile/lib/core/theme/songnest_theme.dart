@@ -123,16 +123,33 @@ class SongnestColors extends ThemeExtension<SongnestColors> {
     subtleFill: Color(0x12F4F3F0),
   );
 
+  static const SongnestColors amoled = SongnestColors(
+    background: Color(0xFF000000),
+    card: Color(0xFF09090C),
+    foreground: Color(0xFFF6F5F2),
+    muted: Color(0xFF121217),
+    mutedForeground: Color(0xFF9795A2),
+    border: Color(0xFF1E1E26),
+    primary: Color(0xFFF6F5F2),
+    primaryForeground: Color(0xFF000000),
+    accent: Color(0xFFB5B3C0),
+    destructive: Color(0xFFE5484D),
+    destructiveForeground: Color(0xFFFFFFFF),
+    glassTint: Color(0xCC000000),
+    subtleFill: Color(0x14FFFFFF),
+  );
+
   static SongnestColors forPalette(
     SongnestPalette palette,
     Brightness brightness, {
     Color? dynamicPrimary,
     Color? dynamicAccent,
     bool playfulMotion = true,
+    bool amoledMode = false,
   }) {
     final isDark = brightness == Brightness.dark;
     SongnestColors base = switch (palette) {
-      SongnestPalette.classic => isDark ? dark : light,
+      SongnestPalette.classic => isDark ? (amoledMode ? amoled : dark) : light,
       SongnestPalette.sunsetCoral => isDark
           ? const SongnestColors(
               background: Color(0xFF130D16),
@@ -259,6 +276,16 @@ class SongnestColors extends ThemeExtension<SongnestColors> {
             ),
     };
 
+    if (isDark && amoledMode && palette != SongnestPalette.classic) {
+      base = base.copyWith(
+        background: const Color(0xFF000000),
+        card: const Color(0xFF09090C),
+        muted: const Color(0xFF121217),
+        border: const Color(0xFF1E1E26),
+        glassTint: const Color(0xCC000000),
+      );
+    }
+
     if (dynamicPrimary != null) {
       final adjusted = _ensureReadable(dynamicPrimary, isDark: isDark);
       final onPrimary = adjusted.computeLuminance() > 0.45
@@ -368,6 +395,7 @@ class SongnestTheme {
     Color? dynamicPrimary,
     Color? dynamicAccent,
     bool playfulMotion = true,
+    bool amoled = false,
   }) =>
       _build(
         Brightness.dark,
@@ -377,6 +405,7 @@ class SongnestTheme {
           dynamicPrimary: dynamicPrimary,
           dynamicAccent: dynamicAccent,
           playfulMotion: playfulMotion,
+          amoledMode: amoled,
         ),
       );
 

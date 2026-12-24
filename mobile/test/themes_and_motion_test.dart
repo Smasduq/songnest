@@ -26,6 +26,18 @@ void main() {
     expect(HSLColor.fromColor(c.primary).lightness, greaterThanOrEqualTo(0.55));
   });
 
+  test('amoledMode produces true #000000 background across all palettes', () {
+    for (final p in SongnestPalette.values) {
+      final amoled = SongnestColors.forPalette(
+        p,
+        Brightness.dark,
+        amoledMode: true,
+      );
+      expect(amoled.background, equals(const Color(0xFF000000)));
+      expect(amoled.card, equals(const Color(0xFF09090C)));
+    }
+  });
+
   testWidgets('BouncyTap triggers onTap and VinylBuddy paints cleanly',
       (tester) async {
     var tapped = false;

@@ -82,6 +82,7 @@ class _SongnestAppState extends ConsumerState<SongnestApp>
   @override
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
+    final amoledMode = ref.watch(amoledModeProvider);
     final palette = ref.watch(themePaletteProvider);
     final dynamicAccent = ref.watch(dynamicArtworkAccentProvider);
     final playfulMotion = ref.watch(playfulMotionProvider);
@@ -116,6 +117,7 @@ class _SongnestAppState extends ConsumerState<SongnestApp>
         dynamicPrimary: dynPrimary,
         dynamicAccent: dynSecondary,
         playfulMotion: playfulMotion,
+        amoled: amoledMode,
       ),
       themeMode: themeMode,
       home: const AppShell(),

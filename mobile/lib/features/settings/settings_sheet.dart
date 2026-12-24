@@ -114,6 +114,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final themeMode = ref.watch(themeModeProvider);
+    final amoledMode = ref.watch(amoledModeProvider);
     final palette = ref.watch(themePaletteProvider);
     final dynamicAccent = ref.watch(dynamicArtworkAccentProvider);
     final playfulMotion = ref.watch(playfulMotionProvider);
@@ -193,17 +194,34 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                         label: 'Light',
                         icon: LucideIcons.sun,
                         selected: themeMode == ThemeMode.light,
-                        onTap: () => ref
-                            .read(themeModeProvider.notifier)
-                            .setThemeMode(ThemeMode.light),
+                        onTap: () {
+                          ref.read(amoledModeProvider.notifier).setEnabled(false);
+                          ref
+                              .read(themeModeProvider.notifier)
+                              .setThemeMode(ThemeMode.light);
+                        },
                       ),
                       _ThemeOption(
                         label: 'Dark',
                         icon: LucideIcons.moon,
-                        selected: themeMode == ThemeMode.dark,
-                        onTap: () => ref
-                            .read(themeModeProvider.notifier)
-                            .setThemeMode(ThemeMode.dark),
+                        selected: themeMode == ThemeMode.dark && !amoledMode,
+                        onTap: () {
+                          ref.read(amoledModeProvider.notifier).setEnabled(false);
+                          ref
+                              .read(themeModeProvider.notifier)
+                              .setThemeMode(ThemeMode.dark);
+                        },
+                      ),
+                      _ThemeOption(
+                        label: 'AMOLED',
+                        icon: LucideIcons.eclipse,
+                        selected: themeMode == ThemeMode.dark && amoledMode,
+                        onTap: () {
+                          ref.read(amoledModeProvider.notifier).setEnabled(true);
+                          ref
+                              .read(themeModeProvider.notifier)
+                              .setThemeMode(ThemeMode.dark);
+                        },
                       ),
                       _ThemeOption(
                         label: 'System',
