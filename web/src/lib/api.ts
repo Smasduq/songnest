@@ -339,10 +339,11 @@ export interface Playlist extends PlaylistSummary {
 }
 
 export async function renamePlaylist(id: number, name: string): Promise<void> {
+  const validated = validatePlaylistName(name);
   const r = await fetch(`${apiBase()}/api/playlists/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name: validated }),
   });
   if (!r.ok) throw new Error(`rename playlist: ${r.status}`);
 }
@@ -835,16 +836,31 @@ export async function fetchPlaylist(id: number): Promise<PlaylistDetail> {
   return (await r.json()) as PlaylistDetail;
 }
 
+const MAX_PLAYLIST_NAME = 100;
+const MAX_PLAYLIST_TRACKS = 500;
+
+function validatePlaylistName(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) throw new Error("playlist name cannot be empty");
+  if (trimmed.length > MAX_PLAYLIST_NAME)
+    throw new Error(`playlist name exceeds ${MAX_PLAYLIST_NAME} characters`);
+  return trimmed;
+}
+
 export async function createPlaylist(payload: {
   name: string;
   source_url?: string;
   cover_url?: string;
   tracks?: SearchHit[];
 }): Promise<{ id: number; name: string; cover_url: string; track_count: number }> {
+  const name = validatePlaylistName(payload.name);
+  if (payload.tracks && payload.tracks.length > MAX_PLAYLIST_TRACKS)
+    throw new Error(`playlist cannot exceed ${MAX_PLAYLIST_TRACKS} tracks`);
+
   const r = await fetch(`${apiBase()}/api/playlists`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, name }),
   });
   if (!r.ok) {
     const msg = await r.text().catch(() => "");
