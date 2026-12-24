@@ -1217,7 +1217,6 @@ return (
         onOpenDiagnostics={() => go("diagnostics")}
         accountEmail={account?.email ?? null}
         onOpenAccount={handleOpenAccount}
-        onOpenUpdates={() => go("update")}
         className="hidden md:flex"
         page={page}
       />
@@ -1254,7 +1253,7 @@ return (
             onNavigate={go}
             libraryCount={library.length}
             likedCount={likes.size}
-            playlistsCount={playlists.length}
+            playlistCount={playlists.length}
             accountEmail={account?.email ?? null}
             onOpenAccount={handleOpenAccount}
           />
@@ -1687,7 +1686,11 @@ return (
               <MiniPlayer onOpen={() => setSheetOpen(true)} />
             </div>
             <MobileSeekBar />
-            <MobileNav page={page} onNavigate={go} />
+            <MobileNav
+              page={page}
+              onNavigate={go}
+              onCreatePlaylist={() => go("playlists")}
+            />
           </div>
         </div>
       </div>
@@ -1700,7 +1703,6 @@ return (
             onPickTheme={setTheme}
             onOpenAccount={handleOpenAccount}
             onOpenDiagnostics={() => go("diagnostics")}
-            onOpenUpdates={() => go("update")}
           />
         )}
       </AnimatePresence>

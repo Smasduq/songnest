@@ -54,7 +54,7 @@ interface Props {
   onDelete: (() => void) | null;
   onSwipeLeft: () => void;
   onAddToQueue: () => void;
-  onAddToPlaylist: () => void;
+  onAddToPlaylist?: () => void;
   /** Playlist detail rows: remove this song from the open playlist. */
   onRemoveFromPlaylist?: (() => void) | null;
   onPlay: () => void;
@@ -481,14 +481,16 @@ export function SongCard({
               <ListPlus className="h-4 w-4" />
               Add to queue
             </button>
-            <button
-              type="button"
-              onClick={() => pick(onAddToPlaylist)}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-foreground hover:bg-primary/5"
-            >
-              <ListMusic className="h-4 w-4" />
-              Add to playlist
-            </button>
+            {onAddToPlaylist && (
+              <button
+                type="button"
+                onClick={() => pick(onAddToPlaylist)}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-foreground hover:bg-primary/5"
+              >
+                <ListMusic className="h-4 w-4" />
+                Add to playlist
+              </button>
+            )}
             {onRemoveFromPlaylist !== null && (
               <button
                 type="button"

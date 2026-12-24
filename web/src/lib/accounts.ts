@@ -378,7 +378,7 @@ async function fetchAuthorizeUrl(
 
 /** Start OAuth login: ask the API for the provider authorize URL, remember
  *  `state` + provider for the CSRF check, then redirect there. */
-async function startOAuthLogin(provider: OAuthProvider): Promise<void> {
+export async function startOAuthLogin(provider: OAuthProvider): Promise<void> {
   const { url } = await fetchAuthorizeUrl(provider, oauthRedirectUri());
   window.location.href = url;
 }
