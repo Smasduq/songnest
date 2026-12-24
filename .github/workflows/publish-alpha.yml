@@ -201,7 +201,9 @@ jobs:
         include:
           - platform: 'macos-latest' # Arm (M1+)
             args: '--target aarch64-apple-darwin'
-          - platform: 'macos-latest' # Intel
+          # GitHub's arm64 macOS pool is heavily capacity-constrained; build
+          # Intel on the native x86_64 runner instead of cross-compiling.
+          - platform: 'macos-15-intel' # Intel x86_64
             args: '--target x86_64-apple-darwin'
           # Ubuntu 24.04: modern bundled WebKit (icu 74 era). 22.04's WebKit
           # aborts on current Mesa/Wayland hosts — see errors.md.
@@ -226,7 +228,7 @@ jobs:
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: install dependencies (ubuntu only)
         if: matrix.platform == 'ubuntu-24.04'
