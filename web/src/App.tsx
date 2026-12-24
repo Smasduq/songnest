@@ -35,6 +35,7 @@ import {
 } from "@/lib/likes-sync-worker";
 import { Sidebar, type Page } from "@/components/sidebar";
 import { PlaylistsView } from "@/components/playlists-view";
+import { CreatePlaylistSheet } from "@/components/create-playlist-sheet";
 import { Header, useTheme } from "@/components/header";
 import { MobileHeader } from "@/components/mobile-header";
 import { MobileNav } from "@/components/mobile-nav";
@@ -62,6 +63,7 @@ import {
   fetchLibrary,
   fetchLikedRows,
   fetchLikes,
+  createPlaylist,
   fetchPlaylists,
   fetchSuggestions,
   refreshArtists,
@@ -133,7 +135,8 @@ export default function App() {
   const [likes, setLikes] = useState<Set<string>>(new Set());
   const [likedRows, setLikedRows] = useState<LikedRow[]>([]);
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
-  const [dl, setDl] = useState<Record<string, { state: DlState; progress: number }>>({});
+  const [showCreatePlaylist, setShowCreatePlaylist] = useState(false);
+  const [dl, setDl] = useState<Record<string, { state: DlState; progress: number; title?: string; artist?: string; cover?: string }>>({});
   const [pending, setPending] = useState<Set<string>>(() => new Set());
   const [toast, setToast] = useState<{
     id: number;
@@ -877,14 +880,14 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function downloadSong(dz: number, mapKey: string) {
+  async function downloadSong(dz: number, mapKey: string, meta?: { title?: string; artist?: string; cover?: string }) {
     const now = Date.now();
     if (now < dlCooldownUntil.current) {
       const secs = Math.ceil((dlCooldownUntil.current - now) / 1000);
       showToast(`Downloads paused (rate limited) — retry in ${secs}s`);
       return;
     }
-    setDl((prev) => ({ ...prev, [mapKey]: { state: "working", progress: 0 } }));
+    setDl((prev) => ({ ...prev, [mapKey]: { state: "working", progress: 0, ...meta } }));
     showToast("Downloading…");
     // wait for a slot (2 max) with ~2s spacing between starts
     let queuedShown = false;
@@ -1095,7 +1098,7 @@ export default function App() {
     const d = dlFor(mapKey);
     const downloaded = isDownloaded(song);
     const onDownloadNow = () => {
-      if (downloadableDz !== null) downloadSong(downloadableDz, mapKey);
+      if (downloadableDz !== null) downloadSong(downloadableDz, mapKey, { title: song.title, artist: song.artist, cover: song.coverUrl });
     };
     return (
       <SongCard
@@ -1165,6 +1168,22 @@ export default function App() {
   const activeDlKey = activeTrack !== undefined ? `np-${activeTrack.id}` : "";
   const activeDlState = activeTrack !== undefined ? dl[activeDlKey]?.state : undefined;
   const activeDownloading = activeDlState === "working" || activeDlState === "queued";
+
+  const dlEntries = Object.values(dl);
+  const dlActiveItems = dlEntries.filter((d) => d.state === "working" || d.state === "queued");
+  const downloadCount = dlActiveItems.length;
+  const downloadProgress =
+    downloadCount > 0
+      ? dlActiveItems.reduce((sum, d) => sum + d.progress, 0) / downloadCount
+      : 0;
+  const activeDownloads = dlActiveItems.map((d) => ({
+    title: d.title ?? "Unknown",
+    artist: d.artist ?? "",
+    cover: d.cover,
+    progress: d.progress,
+    state: d.state,
+  }));
+
   const activeDownloaded =
     activeTrack !== undefined &&
     (library.some((t) => t.id === activeTrack.id) ||
@@ -1219,6 +1238,9 @@ return (
         onOpenAccount={handleOpenAccount}
         className="hidden md:flex"
         page={page}
+        downloadCount={downloadCount}
+        downloadProgress={downloadProgress}
+        activeDownloads={activeDownloads}
       />
 
       {/* Mobile header */}
@@ -1242,6 +1264,9 @@ return (
           runSearch();
           go("search");
         }}
+        downloadCount={downloadCount}
+        downloadProgress={downloadProgress}
+        activeDownloads={activeDownloads}
         className="md:hidden"
       />
 
@@ -1266,7 +1291,7 @@ return (
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
-          className="space-y-6 md:p-4 md:sm:p-6 max-md:pt-[calc(var(--top-bar-h,0px)+0.75rem)] pb-[calc(var(--bottom-bars-h,0px)+env(safe-area-inset-bottom)+4px)]"
+          className="space-y-6 md:p-4 md:sm:p-6 max-md:pt-[var(--top-bar-h,0px)] pb-[calc(var(--bottom-bars-h,0px)+env(safe-area-inset-bottom)+4px)]"
         >
           {dlStatus?.health === "outdated" && (
             <div className="flex items-center gap-3 rounded-2xl border border-border/40 bg-background/60 px-4 py-3 text-sm backdrop-blur-xl md:mx-4">
@@ -1544,7 +1569,7 @@ return (
               onDownloadAll={(playlistHits) => {
                 for (const h of playlistHits) {
                   if (!isDownloaded(hitToSong(h))) {
-                    void downloadSong(h.dz, `pl-dl-${h.dz}`);
+                    void downloadSong(h.dz, `pl-dl-${h.dz}`, { title: h.title, artist: h.artist, cover: h.cover });
                   }
                 }
               }}
@@ -1634,7 +1659,7 @@ return (
             onDownload={() => {
               if (activeTrack !== undefined) {
                 const dz = dzOf(activeTrack);
-                if (dz !== null) downloadSong(dz, `np-${activeTrack.id}`);
+                if (dz !== null) downloadSong(dz, `np-${activeTrack.id}`, { title: activeTrack.title, artist: activeTrack.artist, cover: activeTrack.coverUrl });
               }
             }}
             queue={queue}
@@ -1686,14 +1711,22 @@ return (
               <MiniPlayer onOpen={() => setSheetOpen(true)} />
             </div>
             <MobileSeekBar />
-            <MobileNav
-              page={page}
-              onNavigate={go}
-              onCreatePlaylist={() => go("playlists")}
-            />
+            <MobileNav page={page} onNavigate={go} onCreatePlaylist={() => setShowCreatePlaylist(true)} />
           </div>
         </div>
       </div>
+
+      {showCreatePlaylist && (
+        <CreatePlaylistSheet
+          onClose={() => setShowCreatePlaylist(false)}
+          onCreate={async (name) => {
+            await createPlaylist({ name });
+            await refreshPlaylists();
+            setShowCreatePlaylist(false);
+            showToast(`Playlist "${name}" created`);
+          }}
+        />
+      )}
 
       <AnimatePresence>
         {settingsOpen && (
@@ -1729,7 +1762,7 @@ return (
             onDownload={() => {
               if (activeTrack !== undefined) {
                 const dz = dzOf(activeTrack);
-                if (dz !== null) downloadSong(dz, `np-${activeTrack.id}`);
+                if (dz !== null) downloadSong(dz, `np-${activeTrack.id}`, { title: activeTrack.title, artist: activeTrack.artist, cover: activeTrack.coverUrl });
               }
             }}
           />

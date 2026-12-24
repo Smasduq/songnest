@@ -1,13 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronLeft, Download, Search, Settings, X } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ChevronLeft, Download, Loader2, Search, Settings, X } from "lucide-react";
 import {
   SearchSuggestDropdown,
   useAutocomplete,
 } from "@/components/search-suggest";
 import type { SearchHit } from "@/lib/api";
 import type { Page } from "@/components/sidebar";
+
+export interface ActiveDownload {
+  title: string;
+  artist: string;
+  cover?: string;
+  progress: number;
+  state: string;
+}
 
 interface Props {
   page: Page;
@@ -23,6 +32,7 @@ interface Props {
   className?: string;
   downloadCount?: number;
   downloadProgress?: number;
+  activeDownloads?: ActiveDownload[];
 }
 
 export function MobileHeader({
@@ -38,8 +48,10 @@ export function MobileHeader({
   className,
   downloadCount = 0,
   downloadProgress = 0,
+  activeDownloads = [],
 }: Props) {
   const [showBack, setShowBack] = useState(false);
+  const [dlOpen, setDlOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [highlight, setHighlight] = useState(-1);
   // live typeahead under the pill (only while focused to avoid stray requests)
@@ -219,40 +231,74 @@ export function MobileHeader({
       )}
 
       {!isSearchPage && downloadCount > 0 && (
-        <div className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center">
-          <svg
-            className="absolute inset-0 -rotate-90"
-            viewBox="0 0 36 36"
-            aria-hidden
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setDlOpen(!dlOpen)}
+            className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center"
+            aria-label="Downloads"
           >
-            <circle
-              cx="18"
-              cy="18"
-              r="15.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className="text-foreground/10"
-            />
-            <circle
-              cx="18"
-              cy="18"
-              r="15.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              className="text-primary transition-[stroke-dashoffset] duration-300"
-              strokeDasharray={2 * Math.PI * 15.5}
-              strokeDashoffset={
-                2 * Math.PI * 15.5 * (1 - downloadProgress / 100)
-              }
-            />
-          </svg>
-          <Download className="h-4.5 w-4.5 text-primary" />
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground">
-            {downloadCount}
-          </span>
+            <svg
+              className="absolute inset-0 -rotate-90"
+              viewBox="0 0 36 36"
+              aria-hidden
+            >
+              <circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" strokeWidth="2" className="text-foreground/10" />
+              <circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="text-primary transition-[stroke-dashoffset] duration-300" strokeDasharray={2 * Math.PI * 15.5} strokeDashoffset={2 * Math.PI * 15.5 * (1 - downloadProgress / 100)} />
+            </svg>
+            <Download className="h-4 w-4 text-primary" />
+            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground">
+              {downloadCount}
+            </span>
+          </button>
+
+          <AnimatePresence>
+            {dlOpen && (
+              <>
+                <motion.div
+                  key="dl-backdrop"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="fixed inset-0 z-[90]"
+                  onClick={() => setDlOpen(false)}
+                />
+                <motion.div
+                  key="dl-menu"
+                  initial={{ opacity: 0, y: -8, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                  transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                  className="absolute right-0 top-11 z-[100] w-72 overflow-hidden rounded-2xl border border-border/50 bg-background/95 shadow-[0_16px_48px_rgba(0,0,0,0.3)] backdrop-blur-xl"
+                >
+                  <div className="border-b border-border/40 px-4 py-2.5">
+                    <p className="text-xs font-semibold text-muted-foreground">Downloading ({downloadCount})</p>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto">
+                    {activeDownloads.map((d, i) => (
+                      <div key={i} className="flex items-center gap-3 px-4 py-2.5">
+                        {d.cover ? (
+                          <img src={d.cover} alt="" className="h-9 w-9 flex-shrink-0 rounded-lg object-cover" />
+                        ) : (
+                          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-foreground/5">
+                            <Download className="h-4 w-4 text-muted-foreground" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-foreground">{d.title}</p>
+                          {d.artist && <p className="truncate text-xs text-muted-foreground">{d.artist}</p>}
+                          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-foreground/10">
+                            <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${d.progress}%` }} />
+                          </div>
+                        </div>
+                        {d.state === "working" && <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin text-primary" />}
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
         </div>
       )}
 
