@@ -68,23 +68,6 @@ export function Sidebar({
       </button>
       <button
         type="button"
-        onClick={() => onNavigate("albums")}
-        className={linkCls(page === "albums")}
-      >
-        <Disc3 className="h-4 w-4" />
-        Albums
-      </button>
-      <button
-        type="button"
-        onClick={() => onNavigate("playlists")}
-        className={linkCls(page === "playlists")}
-      >
-        <ListMusic className="h-4 w-4" />
-        Playlists
-        <span className="ml-auto text-xs text-muted-foreground">{playlistCount}</span>
-      </button>
-      <button
-        type="button"
         onClick={() => onNavigate("liked")}
         className={linkCls(page === "liked")}
       >
