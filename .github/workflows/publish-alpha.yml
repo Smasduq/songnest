@@ -300,7 +300,7 @@ jobs:
             Write-Warning "7-Zip not found; cannot inspect $($installer.FullName)"
             exit 0
           }
-          $listing = & $seven l $installer.FullName
+          $listing = (& $seven l $installer.FullName) -join "`n"
           if ($listing -notmatch 'bin[\\/]songnest\.exe') {
             throw "$($installer.Name) is missing bin/songnest.exe"
           }
