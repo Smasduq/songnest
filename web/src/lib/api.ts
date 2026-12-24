@@ -338,28 +338,6 @@ export interface Playlist extends PlaylistSummary {
   tracks: PlaylistTrack[];
 }
 
-export async function fetchPlaylists(): Promise<PlaylistSummary[]> {
-  const r = await fetch(`${apiBase()}/api/playlists`);
-  if (!r.ok) throw new Error(`playlists: ${r.status}`);
-  return (await r.json()) as PlaylistSummary[];
-}
-
-export async function fetchPlaylist(id: number): Promise<Playlist> {
-  const r = await fetch(`${apiBase()}/api/playlists/${id}`);
-  if (!r.ok) throw new Error(`playlist: ${r.status}`);
-  return (await r.json()) as Playlist;
-}
-
-export async function createPlaylist(name: string): Promise<PlaylistSummary> {
-  const r = await fetch(`${apiBase()}/api/playlists`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
-  if (!r.ok) throw new Error(`create playlist: ${r.status}`);
-  return (await r.json()) as PlaylistSummary;
-}
-
 export async function renamePlaylist(id: number, name: string): Promise<void> {
   const r = await fetch(`${apiBase()}/api/playlists/${id}`, {
     method: "PATCH",
@@ -367,13 +345,6 @@ export async function renamePlaylist(id: number, name: string): Promise<void> {
     body: JSON.stringify({ name }),
   });
   if (!r.ok) throw new Error(`rename playlist: ${r.status}`);
-}
-
-export async function deletePlaylist(id: number): Promise<void> {
-  const r = await fetch(`${apiBase()}/api/playlists/${id}`, {
-    method: "DELETE",
-  });
-  if (!r.ok && r.status !== 404) throw new Error(`delete playlist: ${r.status}`);
 }
 
 /** Append a song to a playlist. False when it was already there. */
