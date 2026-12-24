@@ -37,6 +37,7 @@ import {
 import { Sidebar, type Page } from "@/components/sidebar";
 import { PlaylistPicker } from "@/components/playlist-picker";
 import { CreatePlaylistSheet } from "@/components/create-playlist-sheet";
+import { SpotifyImportSheet } from "@/components/spotify-import-sheet";
 import { LibraryRow } from "@/components/library-row";
 import { PlaylistsPage } from "@/pages/playlists";
 import { Header, useTheme } from "@/components/header";
@@ -223,6 +224,8 @@ export default function App() {
   const [playlistLoading, setPlaylistLoading] = useState(false);
   const [playlistPickerSong, setPlaylistPickerSong] = useState<Song | null>(null);
   const [showCreatePlaylist, setShowCreatePlaylist] = useState(false);
+  const [showSpotifyImport, setShowSpotifyImport] = useState(false);
+  const [libraryPlusOpen, setLibraryPlusOpen] = useState(false);
   const [dl, setDl] = useState<Record<string, { state: DlState; progress: number; title?: string; artist?: string; cover?: string }>>({});
   const [pending, setPending] = useState<Set<string>>(() => new Set());
   const [toast, setToast] = useState<{
@@ -2034,14 +2037,65 @@ return (
                   Your Library
                 </h1>
                 <ViewToggle view={songView} onToggle={toggleSongView} />
-                <button
-                  type="button"
-                  onClick={() => setShowCreatePlaylist(true)}
-                  aria-label="Create new playlist"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-foreground text-background transition-colors hover:bg-foreground/90"
-                >
-                  <Plus className="h-5 w-5" />
-                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setLibraryPlusOpen(!libraryPlusOpen)}
+                    aria-label="Add to library"
+                    className={
+                      "flex h-9 w-9 items-center justify-center rounded-full transition-colors " +
+                      (libraryPlusOpen
+                        ? "bg-primary text-primary-foreground rotate-45"
+                        : "bg-foreground text-background hover:bg-foreground/90")
+                    }
+                  >
+                    <Plus className="h-5 w-5 transition-transform duration-200" />
+                  </button>
+                  <AnimatePresence>
+                    {libraryPlusOpen && (
+                      <>
+                        <motion.div
+                          key="lib-plus-backdrop"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          className="fixed inset-0 z-[100]"
+                          onClick={() => setLibraryPlusOpen(false)}
+                        />
+                        <motion.div
+                          key="lib-plus-menu"
+                          initial={{ opacity: 0, y: -8, scale: 0.95 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: -4, scale: 0.97 }}
+                          transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                          className="absolute right-0 top-full z-[110] mt-2 w-52 overflow-hidden rounded-2xl border border-border/50 bg-background/95 shadow-[0_16px_48px_rgba(0,0,0,0.3)] backdrop-blur-xl"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => { setLibraryPlusOpen(false); setShowCreatePlaylist(true); }}
+                            className="flex w-full items-center gap-3 px-4 py-3 text-sm font-medium text-foreground hover:bg-foreground/[0.06] active:bg-foreground/10"
+                          >
+                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-primary">
+                              <ListMusic className="h-4 w-4" />
+                            </div>
+                            Create Playlist
+                          </button>
+                          <div className="mx-3 h-px bg-border/40" />
+                          <button
+                            type="button"
+                            onClick={() => { setLibraryPlusOpen(false); setShowSpotifyImport(true); }}
+                            className="flex w-full items-center gap-3 px-4 py-3 text-sm font-medium text-foreground hover:bg-foreground/[0.06] active:bg-foreground/10"
+                          >
+                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-500">
+                              <Download className="h-4 w-4" />
+                            </div>
+                            Import from Spotify
+                          </button>
+                        </motion.div>
+                      </>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
 
               {loadError !== null ? (
@@ -2511,7 +2565,7 @@ return (
               <MiniPlayer onOpen={() => setSheetOpen(true)} />
             </div>
             <MobileSeekBar />
-            <MobileNav page={page} onNavigate={go} onCreatePlaylist={() => setShowCreatePlaylist(true)} />
+            <MobileNav page={page} onNavigate={go} onCreatePlaylist={() => setShowCreatePlaylist(true)} onSpotifyImport={() => setShowSpotifyImport(true)} />
           </div>
         </div>
       </div>
@@ -2524,6 +2578,28 @@ return (
             await refreshPlaylists();
             setShowCreatePlaylist(false);
             showToast(`Playlist "${name}" created`);
+          }}
+        />
+      )}
+
+      {showSpotifyImport && (
+        <SpotifyImportSheet
+          onClose={() => setShowSpotifyImport(false)}
+          onDone={(name, count) => {
+            setShowSpotifyImport(false);
+            void refreshPlaylists();
+            showToast(`Imported "${name}" with ${count} tracks`);
+          }}
+          onLikeAll={async (tracks) => {
+            for (const h of tracks) {
+              const song = hitToSong(h);
+              await toggleLike(song);
+            }
+          }}
+          onDownloadAll={(tracks) => {
+            for (const h of tracks) {
+              downloadSong(h.dz, `import-${h.dz}`, { title: h.title, artist: h.artist, cover: h.cover });
+            }
           }}
         />
       )}

@@ -11,10 +11,11 @@ interface Props {
   page: Page;
   onNavigate: (page: Page) => void;
   onCreatePlaylist: () => void;
+  onSpotifyImport: () => void;
   className?: string;
 }
 
-export function MobileNav({ page, onNavigate, onCreatePlaylist, className }: Props) {
+export function MobileNav({ page, onNavigate, onCreatePlaylist, onSpotifyImport, className }: Props) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -69,7 +70,7 @@ export function MobileNav({ page, onNavigate, onCreatePlaylist, className }: Pro
                 <div className="mx-3 h-px bg-border/40" />
                 <button
                   type="button"
-                  onClick={() => { setOpen(false); onNavigate("playlists"); }}
+                  onClick={() => { setOpen(false); onSpotifyImport(); }}
                   className="flex w-full items-center gap-3 px-4 py-3 text-sm font-medium text-foreground active:bg-foreground/10"
                 >
                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-500">
