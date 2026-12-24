@@ -3,6 +3,22 @@
 Songnest is a cross-platform music library and player built in Rust.
 Releases are cut from tags like `v0.2.0`.
 
+## v0.4.4 — 2026-12-24
+
+Major Android update with Bento Deck home screen widgets, wavy progress bars, Nothing-style pixel fonts, true black AMOLED theme, unlimited Spotify playlist import, and live playlist download progress.
+
+### Features & Improvements
+
+- **Android Widgets (`mobile/`):** Redesign the 4×2 home screen widget into **Bento Deck** with an art-tinted deck card, faded Up Next queue covers, elapsed/total timestamps, and a 2×2 tactile control grid.
+- **Android Widgets (`mobile/`):** Add **Wavy**, **Nothing Dots**, and **Classic Pill** progress bar styles, plus **Nothing Dots** (`DotGothic16`), **Retro Pixel** (`Silkscreen`), **Tech Mono**, and **Modern Sans** widget fonts configurable in Widget Studio and Settings.
+- **Android Theme (`mobile/`):** Add a **True Black AMOLED** theme mode (`#000000` background) in **Settings → THEMES**.
+- **Spotify Import (`mobile/`):** Remove the 100-track Spotify embed limit by paginating `fetchPlaylist` via Spotify Pathfinder for playlists with 100+ tracks.
+- **Playlist Downloads (`mobile/`):** Fix playlist-wide "Download all" progress tracking and add a live **Downloading playlist · X / Y tracks** progress card inside `PlaylistDetailScreen`.
+- **Desktop CI (`.github/workflows/publish-alpha.yml`, `web/`):** Bundle `bin/*` resources for Windows NSIS and fix `CARGO_BUILD_TARGET` / `--target` sidecar handling.
+
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.4.3...v0.4.4
+
+
 ## v0.6.3 — 2026-12-24
 
 Removes the 100-track Spotify playlist import cap, adds live playlist download progress, and fixes Windows & macOS Intel desktop release packaging.
