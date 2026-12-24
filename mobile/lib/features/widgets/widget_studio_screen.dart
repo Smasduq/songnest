@@ -533,6 +533,105 @@ class _WidgetStudioScreenState extends ConsumerState<WidgetStudioScreen> {
 
         const SizedBox(height: 22),
 
+        // Section 3b: Widget Typography (Nothing Dots / Retro Pixel / Tech Mono / Modern)
+        _SectionLabel(icon: LucideIcons.type, label: 'WIDGET FONT'),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final f in HomeWidgetFontStyle.values)
+              BouncyTap(
+                haptic: true,
+                onTap: () => configCtrl.setFontStyle(f),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: config.fontStyle == f
+                        ? c.primary.withValues(alpha: 0.16)
+                        : c.subtleFill,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: config.fontStyle == f
+                          ? c.primary
+                          : c.border.withValues(alpha: 0.45),
+                      width: config.fontStyle == f ? 1.6 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        f.label,
+                        style: TextStyle(
+                          fontFamily: f.fontFamily,
+                          fontSize: 13,
+                          fontWeight: config.fontStyle == f
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: config.fontStyle == f
+                              ? c.foreground
+                              : c.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+
+        const SizedBox(height: 22),
+
+        // Section 3c: Progress Bar Style (Wavy / Nothing Dots / Classic Pill)
+        _SectionLabel(icon: LucideIcons.audioWaveform, label: 'PROGRESS BAR STYLE'),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: c.subtleFill,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: [
+              for (final p in HomeWidgetProgressStyle.values)
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => configCtrl.setProgressStyle(p),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      decoration: BoxDecoration(
+                        color: config.progressStyle == p
+                            ? c.primary
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        p.label,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: config.progressStyle == p
+                              ? c.primaryForeground
+                              : c.mutedForeground,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 22),
+
         // Section 4: Corner Roundness & Opacity
         _SectionLabel(icon: LucideIcons.slidersHorizontal, label: 'SHAPE & TRANSPARENCY'),
         const SizedBox(height: 10),
@@ -650,9 +749,25 @@ class _WidgetStudioScreenState extends ConsumerState<WidgetStudioScreen> {
         _WidgetToggleTile(
           icon: LucideIcons.activity,
           title: 'Show progress bar',
-          subtitle: 'Track playback progress on Aurora & Glass widgets',
+          subtitle: 'Track playback progress on Bento Deck & Glass widgets',
           value: config.showProgress,
           onChanged: configCtrl.setShowProgress,
+        ),
+        const SizedBox(height: 8),
+        _WidgetToggleTile(
+          icon: LucideIcons.clock,
+          title: 'Show timestamps',
+          subtitle: 'Display elapsed & total song time under progress bar',
+          value: config.showTimestamps,
+          onChanged: configCtrl.setShowTimestamps,
+        ),
+        const SizedBox(height: 8),
+        _WidgetToggleTile(
+          icon: LucideIcons.listMusic,
+          title: 'Show up-next queue covers',
+          subtitle: 'Preview upcoming album covers in Bento Deck',
+          value: config.showUpNext,
+          onChanged: configCtrl.setShowUpNext,
         ),
         const SizedBox(height: 8),
         _WidgetToggleTile(

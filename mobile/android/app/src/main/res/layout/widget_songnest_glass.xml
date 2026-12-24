@@ -63,6 +63,14 @@
                         android:textSize="15sp"
                         android:textStyle="bold" />
 
+                    <ImageView
+                        android:id="@+id/widget_title_bmp"
+                        android:layout_width="match_parent"
+                        android:layout_height="20dp"
+                        android:scaleType="fitStart"
+                        android:visibility="gone"
+                        android:contentDescription="@null" />
+
                     <TextView
                         android:id="@+id/widget_artist"
                         android:layout_width="match_parent"
@@ -73,6 +81,15 @@
                         android:text="Tap to play music"
                         android:textColor="#CCB9A6BE"
                         android:textSize="12sp" />
+
+                    <ImageView
+                        android:id="@+id/widget_artist_bmp"
+                        android:layout_width="match_parent"
+                        android:layout_height="15dp"
+                        android:layout_marginTop="2dp"
+                        android:scaleType="fitStart"
+                        android:visibility="gone"
+                        android:contentDescription="@null" />
                 </LinearLayout>
 
                 <ImageButton
@@ -89,10 +106,35 @@
             <ImageView
                 android:id="@+id/widget_progress_bar"
                 android:layout_width="match_parent"
-                android:layout_height="5dp"
-                android:layout_marginTop="10dp"
+                android:layout_height="12dp"
+                android:layout_marginTop="8dp"
                 android:scaleType="fitXY"
                 android:contentDescription="@null" />
+
+            <LinearLayout
+                android:id="@+id/widget_time_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/widget_time_elapsed"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="0:00"
+                    android:textColor="#CCB9A6BE"
+                    android:textSize="9.5sp" />
+
+                <TextView
+                    android:id="@+id/widget_time_total"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0:00"
+                    android:textColor="#CCB9A6BE"
+                    android:textSize="9.5sp" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"

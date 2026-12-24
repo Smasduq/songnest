@@ -17,16 +17,21 @@ data class SongnestWidgetState(
     val theme: String = "dynamic_art",
     val cornerRadiusDp: Float = 22f,
     val accentColorArgb: Int? = null,
+    val fontStyle: String = "modern",
+    val progressStyle: String = "wavy",
     val opacity: Float = 0.92f,
     val showArtwork: Boolean = true,
     val showArtist: Boolean = true,
     val showProgress: Boolean = true,
     val showLikeButton: Boolean = true,
+    val showUpNext: Boolean = true,
+    val showTimestamps: Boolean = true,
     val hasTrack: Boolean = false,
     val title: String = "Songnest",
     val artist: String = "Tap to play music",
     val album: String = "",
     val coverUrl: String = "",
+    val upNextCovers: List<String> = emptyList(),
     val playing: Boolean = false,
     val liked: Boolean = false,
     val positionMs: Long = 0L,
@@ -61,16 +66,21 @@ object SongnestWidgetStore {
                 remove("accentColorArgb")
                 putBoolean("hasAccentOverride", false)
             }
+            putString("fontStyle", state.fontStyle)
+            putString("progressStyle", state.progressStyle)
             putFloat("opacity", state.opacity)
             putBoolean("showArtwork", state.showArtwork)
             putBoolean("showArtist", state.showArtist)
             putBoolean("showProgress", state.showProgress)
             putBoolean("showLikeButton", state.showLikeButton)
+            putBoolean("showUpNext", state.showUpNext)
+            putBoolean("showTimestamps", state.showTimestamps)
             putBoolean("hasTrack", state.hasTrack)
             putString("title", state.title)
             putString("artist", state.artist)
             putString("album", state.album)
             putString("coverUrl", state.coverUrl)
+            putString("upNextCovers", state.upNextCovers.joinToString("\n"))
             putBoolean("playing", state.playing)
             putBoolean("liked", state.liked)
             putLong("positionMs", state.positionMs)
@@ -88,16 +98,25 @@ object SongnestWidgetStore {
             theme = prefs.getString("theme", "dynamic_art") ?: "dynamic_art",
             cornerRadiusDp = prefs.getFloat("cornerRadiusDp", 22f).coerceIn(8f, 36f),
             accentColorArgb = if (hasAccent) prefs.getInt("accentColorArgb", 0xFFFF6B4A.toInt()) else null,
+            fontStyle = prefs.getString("fontStyle", "modern") ?: "modern",
+            progressStyle = prefs.getString("progressStyle", "wavy") ?: "wavy",
             opacity = prefs.getFloat("opacity", 0.92f).coerceIn(0.35f, 1.0f),
             showArtwork = prefs.getBoolean("showArtwork", true),
             showArtist = prefs.getBoolean("showArtist", true),
             showProgress = prefs.getBoolean("showProgress", true),
             showLikeButton = prefs.getBoolean("showLikeButton", true),
+            showUpNext = prefs.getBoolean("showUpNext", true),
+            showTimestamps = prefs.getBoolean("showTimestamps", true),
             hasTrack = prefs.getBoolean("hasTrack", false),
             title = prefs.getString("title", "Songnest") ?: "Songnest",
             artist = prefs.getString("artist", "Tap to play music") ?: "Tap to play music",
             album = prefs.getString("album", "") ?: "",
             coverUrl = prefs.getString("coverUrl", "") ?: "",
+            upNextCovers = (prefs.getString("upNextCovers", "") ?: "")
+                .split("\n")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .take(3),
             playing = prefs.getBoolean("playing", false),
             liked = prefs.getBoolean("liked", false),
             positionMs = prefs.getLong("positionMs", 0L),

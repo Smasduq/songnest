@@ -12,13 +12,19 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
+import android.text.TextPaint
+import android.text.TextUtils
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
 import com.songnest.app.MainActivity
 import com.songnest.app.R
+import kotlin.math.PI
+import kotlin.math.sin
 
 enum class WidgetVariant(
     val id: String,
@@ -69,6 +75,8 @@ object SongnestWidgetRenderer {
     const val ACTION_PREVIOUS = "com.songnest.app.widget.ACTION_PREVIOUS"
     const val ACTION_TOGGLE_LIKE = "com.songnest.app.widget.ACTION_TOGGLE_LIKE"
 
+    private val typefaceCache = mutableMapOf<String, Typeface>()
+
     fun updateAllWidgets(context: Context) {
         val state = SongnestWidgetStore.load(context)
         val cachedArt = SongnestWidgetStore.getCachedArtwork(state.coverUrl)
@@ -81,6 +89,18 @@ object SongnestWidgetRenderer {
                     val latestState = SongnestWidgetStore.load(context)
                     if (latestState.coverUrl == state.coverUrl) {
                         renderAllVariants(context, latestState, bmp)
+                    }
+                }
+            }
+        }
+
+        // Prefetch up-next queue covers for Bento Deck
+        for (upUrl in state.upNextCovers) {
+            if (upUrl.isNotBlank() && SongnestWidgetStore.getCachedArtwork(upUrl) == null) {
+                SongnestWidgetStore.fetchArtworkAsync(upUrl) { bmp ->
+                    if (bmp != null) {
+                        val latestState = SongnestWidgetStore.load(context)
+                        renderAllVariants(context, latestState, SongnestWidgetStore.getCachedArtwork(latestState.coverUrl))
                     }
                 }
             }
@@ -156,20 +176,40 @@ object SongnestWidgetRenderer {
         )
         views.setImageViewBitmap(R.id.widget_bg, bgBitmap)
 
-        // 2. Track title & artist
-        views.setTextViewText(R.id.widget_title, state.title.ifBlank { "Songnest" })
-        views.setTextColor(R.id.widget_title, titleColor)
-
+        // 2. Track title & artist (supports Modern Sans + Nothing Dots / Retro Pixel / Mono)
+        val titleText = state.title.ifBlank { "Songnest" }
         val showArtist = state.showArtist && state.artist.isNotBlank()
-        views.setViewVisibility(R.id.widget_artist, if (showArtist) View.VISIBLE else View.GONE)
-        views.setTextViewText(R.id.widget_artist, state.artist)
-        views.setTextColor(R.id.widget_artist, artistColor)
+        val centeredText = variant == WidgetVariant.VINYL
 
-        if (variant == WidgetVariant.AURORA) {
-            views.setTextColor(R.id.widget_badge, badgeColor)
-        }
+        bindStyledText(
+            context = context,
+            views = views,
+            textViewId = R.id.widget_title,
+            bitmapViewId = R.id.widget_title_bmp,
+            text = titleText,
+            color = titleColor,
+            fontStyle = state.fontStyle,
+            textSizePx = if (variant == WidgetVariant.VINYL) 34f else 40f,
+            bold = true,
+            centered = centeredText,
+            visible = true,
+        )
 
-        // 3. Artwork (rounded square or Vinyl Disc)
+        bindStyledText(
+            context = context,
+            views = views,
+            textViewId = R.id.widget_artist,
+            bitmapViewId = R.id.widget_artist_bmp,
+            text = state.artist,
+            color = artistColor,
+            fontStyle = state.fontStyle,
+            textSizePx = if (variant == WidgetVariant.VINYL) 28f else 31f,
+            bold = false,
+            centered = centeredText,
+            visible = showArtist,
+        )
+
+        // 3. Artwork (rounded square or Vinyl Disc) + Bento Up-Next strip
         if (state.showArtwork) {
             views.setViewVisibility(R.id.widget_artwork, View.VISIBLE)
             val artBmp = if (variant == WidgetVariant.VINYL) {
@@ -178,7 +218,7 @@ object SongnestWidgetRenderer {
                 createRoundedArtworkBitmap(
                     source = artwork,
                     sizePx = 180,
-                    radiusPx = 28f,
+                    radiusPx = if (variant == WidgetVariant.AURORA) 24f else 28f,
                     accentStart = effectiveAccent,
                     accentEnd = state.secondaryColorArgb,
                 )
@@ -188,11 +228,73 @@ object SongnestWidgetRenderer {
             views.setViewVisibility(R.id.widget_artwork, View.GONE)
         }
 
-        // 4. Play button accent circle & icon
-        views.setImageViewBitmap(
-            R.id.widget_play_bg,
-            createCircleBitmap(96, effectiveAccent),
-        )
+        if (variant == WidgetVariant.AURORA) {
+            val innerRadius = ((state.cornerRadiusDp - 6f).coerceAtLeast(10f)) * 2.2f
+            val innerBg = if (isLight) 0x0D000000 else 0x12FFFFFF
+            val innerBorder = if (isLight) 0x18000000 else 0x24FFFFFF
+            views.setImageViewBitmap(
+                R.id.widget_bento_card_bg,
+                createBentoInnerCardBitmap(
+                    width = 410,
+                    height = 270,
+                    radius = innerRadius,
+                    baseColor = innerBg,
+                    borderColor = innerBorder,
+                    accentStart = ColorUtils.setAlphaComponent(effectiveAccent, if (isLight) 28 else 58),
+                    accentEnd = ColorUtils.setAlphaComponent(state.secondaryColorArgb, if (isLight) 12 else 26),
+                ),
+            )
+
+            // Up-next queue covers
+            val upNextIds = intArrayOf(R.id.widget_up_next_1, R.id.widget_up_next_2, R.id.widget_up_next_3)
+            if (state.showArtwork && state.showUpNext) {
+                views.setViewVisibility(R.id.widget_up_next_row, View.VISIBLE)
+                for (i in upNextIds.indices) {
+                    val upUrl = state.upNextCovers.getOrNull(i) ?: ""
+                    val upBmp = if (upUrl.isNotBlank()) SongnestWidgetStore.getCachedArtwork(upUrl) else null
+                    val alpha = (0.58f - i * 0.14f).coerceIn(0.22f, 0.7f)
+                    views.setImageViewBitmap(
+                        upNextIds[i],
+                        createUpNextThumbBitmap(
+                            source = upBmp,
+                            sizePx = 96,
+                            radiusPx = 18f,
+                            alphaFactor = alpha,
+                            accentStart = if (i % 2 == 0) state.secondaryColorArgb else effectiveAccent,
+                            accentEnd = effectiveAccent,
+                        ),
+                    )
+                }
+            } else {
+                views.setViewVisibility(R.id.widget_up_next_row, View.GONE)
+            }
+
+            // 2x2 Bento tactile button tiles
+            val tileBg = if (isLight) 0x10000000 else 0x16FFFFFF
+            val tileBorder = if (isLight) 0x1A000000 else 0x22FFFFFF
+            val tileRadius = innerRadius * 0.82f
+            val tileShape = createRoundedTileBitmap(110, 110, tileRadius, tileBg, tileBorder)
+            views.setImageViewBitmap(R.id.widget_tile_like_bg, tileShape)
+            views.setImageViewBitmap(R.id.widget_tile_prev_bg, tileShape)
+            views.setImageViewBitmap(R.id.widget_tile_next_bg, tileShape)
+            views.setImageViewBitmap(
+                R.id.widget_play_bg,
+                createRoundedTileBitmap(
+                    110,
+                    110,
+                    tileRadius,
+                    effectiveAccent,
+                    ColorUtils.setAlphaComponent(0xFFFFFFFF.toInt(), 64),
+                ),
+            )
+        } else {
+            // 4. Play button accent circle for Compact, Vinyl, Glass
+            views.setImageViewBitmap(
+                R.id.widget_play_bg,
+                createCircleBitmap(96, effectiveAccent),
+            )
+        }
+
         views.setImageViewResource(
             R.id.widget_btn_play,
             if (state.playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
@@ -205,20 +307,31 @@ object SongnestWidgetRenderer {
 
         // 5. Favorite (heart) button (Aurora, Vinyl, Glass)
         if (variant != WidgetVariant.COMPACT) {
-            views.setViewVisibility(
-                R.id.widget_btn_like,
-                if (state.showLikeButton) View.VISIBLE else View.GONE,
-            )
-            if (state.liked) {
-                views.setImageViewResource(R.id.widget_btn_like, R.drawable.ic_widget_heart_filled)
-                views.setInt(R.id.widget_btn_like, "setColorFilter", 0xFFFF4D7D.toInt())
+            if (variant == WidgetVariant.AURORA) {
+                views.setViewVisibility(R.id.widget_btn_like, View.VISIBLE)
+                if (state.showLikeButton && state.liked) {
+                    views.setImageViewResource(R.id.widget_btn_like, R.drawable.ic_widget_heart_filled)
+                    views.setInt(R.id.widget_btn_like, "setColorFilter", 0xFFFF4D7D.toInt())
+                } else {
+                    views.setImageViewResource(R.id.widget_btn_like, R.drawable.ic_widget_heart_outline)
+                    views.setInt(R.id.widget_btn_like, "setColorFilter", controlIconColor)
+                }
             } else {
-                views.setImageViewResource(R.id.widget_btn_like, R.drawable.ic_widget_heart_outline)
-                views.setInt(R.id.widget_btn_like, "setColorFilter", controlIconColor)
+                views.setViewVisibility(
+                    R.id.widget_btn_like,
+                    if (state.showLikeButton) View.VISIBLE else View.GONE,
+                )
+                if (state.liked) {
+                    views.setImageViewResource(R.id.widget_btn_like, R.drawable.ic_widget_heart_filled)
+                    views.setInt(R.id.widget_btn_like, "setColorFilter", 0xFFFF4D7D.toInt())
+                } else {
+                    views.setImageViewResource(R.id.widget_btn_like, R.drawable.ic_widget_heart_outline)
+                    views.setInt(R.id.widget_btn_like, "setColorFilter", controlIconColor)
+                }
             }
         }
 
-        // 6. Progress bar (Aurora & Glass)
+        // 6. Progress bar (Wavy / Dotted / Pill) + Timestamps (Aurora & Glass)
         if (variant == WidgetVariant.AURORA || variant == WidgetVariant.GLASS) {
             if (state.showProgress) {
                 views.setViewVisibility(R.id.widget_progress_bar, View.VISIBLE)
@@ -226,14 +339,25 @@ object SongnestWidgetRenderer {
                     R.id.widget_progress_bar,
                     createProgressBitmap(
                         width = 480,
-                        height = 14,
+                        height = 28,
                         progress = state.progress,
+                        progressStyle = state.progressStyle,
                         fillColor = effectiveAccent,
-                        trackColor = if (isLight) 0x22000000 else 0x33FFFFFF,
+                        trackColor = if (isLight) 0x24000000 else 0x38FFFFFF,
                     ),
                 )
+                if (state.showTimestamps) {
+                    views.setViewVisibility(R.id.widget_time_row, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_time_elapsed, formatDurationMs(state.positionMs))
+                    views.setTextViewText(R.id.widget_time_total, formatDurationMs(state.durationMs))
+                    views.setTextColor(R.id.widget_time_elapsed, artistColor)
+                    views.setTextColor(R.id.widget_time_total, artistColor)
+                } else {
+                    views.setViewVisibility(R.id.widget_time_row, View.GONE)
+                }
             } else {
                 views.setViewVisibility(R.id.widget_progress_bar, View.GONE)
+                views.setViewVisibility(R.id.widget_time_row, View.GONE)
             }
         }
 
@@ -507,25 +631,249 @@ object SongnestWidgetRenderer {
         return bmp
     }
 
+    private fun createRoundedTileBitmap(
+        width: Int,
+        height: Int,
+        radius: Float,
+        fillColor: Int,
+        borderColor: Int,
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(1.5f, 1.5f, width - 1.5f, height - 1.5f)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            color = borderColor
+        }
+        canvas.drawRoundRect(rect, radius, radius, border)
+        return bmp
+    }
+
+    private fun createBentoInnerCardBitmap(
+        width: Int,
+        height: Int,
+        radius: Float,
+        baseColor: Int,
+        borderColor: Int,
+        accentStart: Int,
+        accentEnd: Int,
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(1.5f, 1.5f, width - 1.5f, height - 1.5f)
+        canvas.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = baseColor })
+        val gradPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), accentStart, accentEnd, Shader.TileMode.CLAMP)
+        }
+        canvas.drawRoundRect(rect, radius, radius, gradPaint)
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            color = borderColor
+        }
+        canvas.drawRoundRect(rect, radius, radius, border)
+        return bmp
+    }
+
+    private fun createUpNextThumbBitmap(
+        source: Bitmap?,
+        sizePx: Int,
+        radiusPx: Float,
+        alphaFactor: Float,
+        accentStart: Int,
+        accentEnd: Int,
+    ): Bitmap {
+        val base = createRoundedArtworkBitmap(source, sizePx, radiusPx, accentStart, accentEnd)
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            alpha = (alphaFactor * 255f).toInt().coerceIn(40, 220)
+        }
+        canvas.drawBitmap(base, 0f, 0f, paint)
+        base.recycle()
+
+        // Subtle play circle overlay
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+        canvas.drawCircle(cx, cy, sizePx * 0.22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x77000000 })
+        val tri = Path().apply {
+            val r = sizePx * 0.11f
+            moveTo(cx - r * 0.45f, cy - r * 0.85f)
+            lineTo(cx + r * 0.95f, cy)
+            lineTo(cx - r * 0.45f, cy + r * 0.85f)
+            close()
+        }
+        canvas.drawPath(tri, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6FFFFFF.toInt() })
+        return out
+    }
+
+    private fun bindStyledText(
+        context: Context,
+        views: RemoteViews,
+        textViewId: Int,
+        bitmapViewId: Int,
+        text: String,
+        color: Int,
+        fontStyle: String,
+        textSizePx: Float,
+        bold: Boolean,
+        centered: Boolean,
+        visible: Boolean,
+    ) {
+        if (!visible) {
+            views.setViewVisibility(textViewId, View.GONE)
+            views.setViewVisibility(bitmapViewId, View.GONE)
+            return
+        }
+        if (fontStyle == "modern") {
+            views.setViewVisibility(textViewId, View.VISIBLE)
+            views.setViewVisibility(bitmapViewId, View.GONE)
+            views.setTextViewText(textViewId, text)
+            views.setTextColor(textViewId, color)
+            return
+        }
+
+        views.setViewVisibility(textViewId, View.GONE)
+        views.setViewVisibility(bitmapViewId, View.VISIBLE)
+        val typeface = loadWidgetTypeface(context, fontStyle, bold)
+        val bmp = renderTextBitmap(
+            text = text,
+            typeface = typeface,
+            textSizePx = textSizePx,
+            color = color,
+            widthPx = 560,
+            centered = centered,
+        )
+        views.setImageViewBitmap(bitmapViewId, bmp)
+    }
+
+    private fun loadWidgetTypeface(context: Context, fontStyle: String, bold: Boolean): Typeface {
+        val key = "$fontStyle:$bold"
+        typefaceCache[key]?.let { return it }
+        val loaded = try {
+            when (fontStyle) {
+                "nothing_dots" -> Typeface.createFromAsset(context.assets, "fonts/DotGothic16-Regular.ttf")
+                "retro_pixel" -> Typeface.createFromAsset(
+                    context.assets,
+                    if (bold) "fonts/Silkscreen-Bold.ttf" else "fonts/Silkscreen-Regular.ttf",
+                )
+                "mono" -> Typeface.create(Typeface.MONOSPACE, if (bold) Typeface.BOLD else Typeface.NORMAL)
+                else -> Typeface.create(Typeface.SANS_SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            }
+        } catch (_: Throwable) {
+            Typeface.create(Typeface.MONOSPACE, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        }
+        typefaceCache[key] = loaded
+        return loaded
+    }
+
+    private fun renderTextBitmap(
+        text: String,
+        typeface: Typeface,
+        textSizePx: Float,
+        color: Int,
+        widthPx: Int,
+        centered: Boolean,
+    ): Bitmap {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.typeface = typeface
+            this.textSize = textSizePx
+            this.color = color
+        }
+        val fm = paint.fontMetrics
+        val heightPx = ((fm.descent - fm.ascent) + 8f).toInt().coerceAtLeast(24)
+        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val ellipsized = TextUtils.ellipsize(text, paint, widthPx.toFloat(), TextUtils.TruncateAt.END).toString()
+        val x = if (centered) {
+            ((widthPx - paint.measureText(ellipsized)) / 2f).coerceAtLeast(0f)
+        } else {
+            0f
+        }
+        canvas.drawText(ellipsized, x, -fm.ascent + 2f, paint)
+        return bmp
+    }
+
+    private fun formatDurationMs(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceIn(0L, 359999L)
+        val min = totalSec / 60L
+        val sec = totalSec % 60L
+        return "$min:${sec.toString().padLeft(2, '0')}"
+    }
+
+    private fun String.padLeft(length: Int, padChar: Char): String {
+        if (this.length >= length) return this
+        return padChar.toString().repeat(length - this.length) + this
+    }
+
     private fun createProgressBitmap(
         width: Int,
         height: Int,
         progress: Float,
+        progressStyle: String,
         fillColor: Int,
         trackColor: Int,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        val r = height / 2f
+        val cy = height / 2f
+        val clamped = progress.coerceIn(0.03f, 1f)
+        val splitX = (width * clamped).coerceIn(10f, width - 8f)
 
-        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = trackColor }
-        canvas.drawRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), r, r, trackPaint)
+        when (progressStyle) {
+            "pill" -> {
+                val barH = 10f
+                val top = cy - barH / 2f
+                val r = barH / 2f
+                canvas.drawRoundRect(RectF(0f, top, width.toFloat(), top + barH), r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = trackColor })
+                canvas.drawRoundRect(RectF(0f, top, splitX, top + barH), r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor })
+            }
+            "dotted" -> {
+                val dotR = 4.4f
+                val step = 16f
+                val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
+                val inactivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = trackColor }
+                var x = dotR + 2f
+                while (x <= width - dotR - 2f) {
+                    val active = x <= splitX
+                    canvas.drawCircle(x, cy, if (active) dotR * 1.15f else dotR * 0.85f, if (active) activePaint else inactivePaint)
+                    x += step
+                }
+            }
+            else -> {
+                // Wavy Material Expressive squiggly progress bar
+                val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = trackColor
+                    strokeWidth = 5.5f
+                    strokeCap = Paint.Cap.ROUND
+                    style = Paint.Style.STROKE
+                }
+                canvas.drawLine(splitX, cy, width - 4f, cy, trackPaint)
 
-        val clamped = progress.coerceIn(0f, 1f)
-        if (clamped > 0.01f) {
-            val fillW = (width * clamped).coerceAtLeast(height.toFloat())
-            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
-            canvas.drawRoundRect(RectF(0f, 0f, fillW, height.toFloat()), r, r, fillPaint)
+                val wavePath = Path()
+                val amplitude = height * 0.25f
+                val wavelength = 28f
+                var x = 2f
+                while (x <= splitX) {
+                    val y = cy + sin((x / wavelength) * 2.0 * PI).toFloat() * amplitude
+                    if (x == 2f) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+                    x += 2.5f
+                }
+                val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = fillColor
+                    strokeWidth = 6f
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                    style = Paint.Style.STROKE
+                }
+                canvas.drawPath(wavePath, wavePaint)
+
+                val tipY = cy + sin((splitX / wavelength) * 2.0 * PI).toFloat() * amplitude
+                canvas.drawCircle(splitX, tipY, 8.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor })
+            }
         }
         return bmp
     }

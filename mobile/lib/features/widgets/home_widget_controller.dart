@@ -37,6 +37,12 @@ class HomeWidgetConfigController extends Notifier<HomeWidgetConfig> {
   Future<void> setAccentPreset(HomeWidgetAccentPreset preset) =>
       _update(state.copyWith(accentPreset: preset));
 
+  Future<void> setFontStyle(HomeWidgetFontStyle fontStyle) =>
+      _update(state.copyWith(fontStyle: fontStyle));
+
+  Future<void> setProgressStyle(HomeWidgetProgressStyle progressStyle) =>
+      _update(state.copyWith(progressStyle: progressStyle));
+
   Future<void> setOpacity(double opacity) =>
       _update(state.copyWith(opacity: opacity));
 
@@ -51,6 +57,12 @@ class HomeWidgetConfigController extends Notifier<HomeWidgetConfig> {
 
   Future<void> setShowLikeButton(bool value) =>
       _update(state.copyWith(showLikeButton: value));
+
+  Future<void> setShowUpNext(bool value) =>
+      _update(state.copyWith(showUpNext: value));
+
+  Future<void> setShowTimestamps(bool value) =>
+      _update(state.copyWith(showTimestamps: value));
 
   Future<void> resetDefaults() => _update(HomeWidgetConfig.defaults);
 }
@@ -89,12 +101,22 @@ HomeWidgetPlaybackSnapshot buildWidgetPlaybackSnapshot({
       ? time.duration.inMilliseconds
       : track.duration * 1000;
 
+  final upNextCovers = <String>[];
+  if (player.queue.isNotEmpty) {
+    final startIdx = (player.index + 1).clamp(0, player.queue.length);
+    for (var i = startIdx; i < player.queue.length && upNextCovers.length < 3; i++) {
+      final url = player.queue[i].coverUrl.trim();
+      if (url.isNotEmpty) upNextCovers.add(url);
+    }
+  }
+
   return HomeWidgetPlaybackSnapshot(
     hasTrack: true,
     title: track.title,
     artist: track.artist,
     album: track.album,
     coverUrl: track.coverUrl,
+    upNextCovers: upNextCovers,
     playing: player.playing,
     liked: musicData.isLiked(track),
     positionMs: time.position.inMilliseconds,

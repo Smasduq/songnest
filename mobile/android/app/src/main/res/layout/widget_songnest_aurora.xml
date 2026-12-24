@@ -16,140 +16,281 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:padding="14dp">
+        android:orientation="horizontal"
+        android:padding="10dp">
 
-        <!-- Top row: Cover art + Title/Artist + Like button -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+        <!-- Left main Bento Deck card: artwork + up-next strip + metadata + wavy progress -->
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="19"
+            android:layout_marginEnd="8dp">
 
             <ImageView
-                android:id="@+id/widget_artwork"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:layout_marginEnd="12dp"
-                android:scaleType="centerCrop"
-                android:src="@drawable/ic_widget_music_note"
-                android:contentDescription="Album artwork" />
+                android:id="@+id/widget_bento_card_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitXY"
+                android:contentDescription="@null" />
 
             <LinearLayout
-                android:id="@+id/widget_track_info"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:orientation="vertical"
-                android:paddingEnd="8dp">
+                android:padding="10dp">
 
-                <TextView
-                    android:id="@+id/widget_badge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:letterSpacing="0.14"
-                    android:text="SONGNEST"
-                    android:textColor="#99FFFFFF"
-                    android:textSize="9.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/widget_title"
+                <!-- Top row: main cover + up-next queue covers -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Songnest"
-                    android:textColor="#FFF7F2"
-                    android:textSize="15.5sp"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/widget_artist"
+                    <ImageView
+                        android:id="@+id/widget_artwork"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="6dp"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/ic_widget_music_note"
+                        android:contentDescription="Album artwork" />
+
+                    <LinearLayout
+                        android:id="@+id/widget_up_next_row"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:id="@+id/widget_up_next_1"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginEnd="5dp"
+                            android:scaleType="centerCrop"
+                            android:contentDescription="@null" />
+
+                        <ImageView
+                            android:id="@+id/widget_up_next_2"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:layout_marginEnd="5dp"
+                            android:scaleType="centerCrop"
+                            android:contentDescription="@null" />
+
+                        <ImageView
+                            android:id="@+id/widget_up_next_3"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:scaleType="centerCrop"
+                            android:contentDescription="@null" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Spacer pushes metadata & progress cleanly to bottom -->
+                <LinearLayout
+                    android:id="@+id/widget_track_info"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Tap to play music"
-                    android:textColor="#CCB9A6BE"
-                    android:textSize="12sp" />
-            </LinearLayout>
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:gravity="bottom"
+                    android:orientation="vertical">
 
-            <ImageButton
-                android:id="@+id/widget_btn_like"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="@android:color/transparent"
-                android:contentDescription="Toggle favorite"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_heart_outline" />
-        </LinearLayout>
+                    <TextView
+                        android:id="@+id/widget_artist"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Tap to play music"
+                        android:textColor="#CCB9A6BE"
+                        android:textSize="11sp" />
 
-        <!-- Progress bar -->
-        <ImageView
-            android:id="@+id/widget_progress_bar"
-            android:layout_width="match_parent"
-            android:layout_height="5dp"
-            android:layout_marginTop="12dp"
-            android:scaleType="fitXY"
-            android:contentDescription="@null" />
+                    <ImageView
+                        android:id="@+id/widget_artist_bmp"
+                        android:layout_width="match_parent"
+                        android:layout_height="15dp"
+                        android:scaleType="fitStart"
+                        android:visibility="gone"
+                        android:contentDescription="@null" />
 
-        <!-- Bottom transport controls -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:layout_marginTop="8dp"
-            android:gravity="center"
-            android:orientation="horizontal">
+                    <TextView
+                        android:id="@+id/widget_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Songnest"
+                        android:textColor="#FFF7F2"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
 
-            <ImageButton
-                android:id="@+id/widget_btn_prev"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@android:color/transparent"
-                android:contentDescription="Previous track"
-                android:padding="8dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_prev" />
+                    <ImageView
+                        android:id="@+id/widget_title_bmp"
+                        android:layout_width="match_parent"
+                        android:layout_height="20dp"
+                        android:layout_marginTop="1dp"
+                        android:scaleType="fitStart"
+                        android:visibility="gone"
+                        android:contentDescription="@null" />
+                </LinearLayout>
 
-            <FrameLayout
-                android:layout_width="46dp"
-                android:layout_height="46dp"
-                android:layout_marginStart="20dp"
-                android:layout_marginEnd="20dp">
-
+                <!-- Wavy progress bar -->
                 <ImageView
-                    android:id="@+id/widget_play_bg"
+                    android:id="@+id/widget_progress_bar"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_height="12dp"
+                    android:layout_marginTop="6dp"
                     android:scaleType="fitXY"
-                    android:src="@drawable/widget_play_circle"
                     android:contentDescription="@null" />
 
-                <ImageButton
-                    android:id="@+id/widget_btn_play"
+                <!-- Elapsed & total timestamps -->
+                <LinearLayout
+                    android:id="@+id/widget_time_row"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="Play or pause"
-                    android:padding="10dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_widget_play" />
-            </FrameLayout>
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:orientation="horizontal">
 
-            <ImageButton
-                android:id="@+id/widget_btn_next"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@android:color/transparent"
-                android:contentDescription="Next track"
-                android:padding="8dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_next" />
+                    <TextView
+                        android:id="@+id/widget_time_elapsed"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="0:00"
+                        android:textColor="#CCB9A6BE"
+                        android:textSize="9.5sp" />
+
+                    <TextView
+                        android:id="@+id/widget_time_total"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="0:00"
+                        android:textColor="#CCB9A6BE"
+                        android:textSize="9.5sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Right 2x2 Bento tactile button grid -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="10"
+            android:orientation="vertical">
+
+            <!-- Top row: Like + Play/Pause -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginBottom="6dp"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="6dp">
+
+                    <ImageView
+                        android:id="@+id/widget_tile_like_bg"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="fitXY"
+                        android:contentDescription="@null" />
+
+                    <ImageButton
+                        android:id="@+id/widget_btn_like"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="Toggle favorite"
+                        android:padding="13dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_heart_outline" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1">
+
+                    <ImageView
+                        android:id="@+id/widget_play_bg"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="fitXY"
+                        android:contentDescription="@null" />
+
+                    <ImageButton
+                        android:id="@+id/widget_btn_play"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="Play or pause"
+                        android:padding="13dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_play" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <!-- Bottom row: Previous + Next -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="6dp">
+
+                    <ImageView
+                        android:id="@+id/widget_tile_prev_bg"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="fitXY"
+                        android:contentDescription="@null" />
+
+                    <ImageButton
+                        android:id="@+id/widget_btn_prev"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="Previous track"
+                        android:padding="13dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_prev" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1">
+
+                    <ImageView
+                        android:id="@+id/widget_tile_next_bg"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="fitXY"
+                        android:contentDescription="@null" />
+
+                    <ImageButton
+                        android:id="@+id/widget_btn_next"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="Next track"
+                        android:padding="13dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_next" />
+                </FrameLayout>
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

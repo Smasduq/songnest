@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -56,9 +57,11 @@ class HomeWidgetLivePreview extends StatelessWidget {
       secondary: artSecondary,
     );
 
-    final title = snapshot.hasTrack ? snapshot.title : 'Midnight City';
-    final artist = snapshot.hasTrack ? snapshot.artist : 'M83 · Demo Preview';
+    final title = snapshot.hasTrack ? snapshot.title : 'Goon Gumpas';
+    final artist = snapshot.hasTrack ? snapshot.artist : 'Aphex Twin · Demo';
     final progress = snapshot.hasTrack ? snapshot.progress : 0.42;
+    final positionMs = snapshot.hasTrack ? snapshot.positionMs : 48000;
+    final durationMs = snapshot.hasTrack ? snapshot.durationMs : 122000;
 
     Widget content = switch (style) {
       HomeWidgetStyle.compact => _CompactPreviewBody(
@@ -82,9 +85,12 @@ class HomeWidgetLivePreview extends StatelessWidget {
           title: title,
           artist: artist,
           coverUrl: snapshot.coverUrl,
+          upNextCovers: snapshot.upNextCovers,
           playing: snapshot.playing,
           liked: snapshot.liked,
           progress: progress,
+          positionMs: positionMs,
+          durationMs: durationMs,
           isLight: isLight,
           titleColor: titleColor,
           artistColor: artistColor,
@@ -122,6 +128,8 @@ class HomeWidgetLivePreview extends StatelessWidget {
           playing: snapshot.playing,
           liked: snapshot.liked,
           progress: progress,
+          positionMs: positionMs,
+          durationMs: durationMs,
           isLight: isLight,
           titleColor: titleColor,
           artistColor: artistColor,
@@ -137,10 +145,10 @@ class HomeWidgetLivePreview extends StatelessWidget {
     };
 
     final sized = switch (style) {
-      HomeWidgetStyle.compact => SizedBox(width: 312, height: 68, child: content),
-      HomeWidgetStyle.aurora => SizedBox(width: 312, height: 158, child: content),
-      HomeWidgetStyle.vinyl => SizedBox(width: 174, height: 174, child: content),
-      HomeWidgetStyle.glass => SizedBox(width: 312, height: 136, child: content),
+      HomeWidgetStyle.compact => SizedBox(width: 318, height: 70, child: content),
+      HomeWidgetStyle.aurora => SizedBox(width: 326, height: 162, child: content),
+      HomeWidgetStyle.vinyl => SizedBox(width: 176, height: 176, child: content),
+      HomeWidgetStyle.glass => SizedBox(width: 320, height: 144, child: content),
     };
 
     return ClipRRect(
@@ -296,6 +304,7 @@ class _CompactPreviewBody extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
+                    fontFamily: config.fontStyle.fontFamily,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                     color: titleColor,
@@ -307,7 +316,11 @@ class _CompactPreviewBody extends StatelessWidget {
                     artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: artistColor),
+                    style: TextStyle(
+                      fontFamily: config.fontStyle.fontFamily,
+                      fontSize: 11,
+                      color: artistColor,
+                    ),
                   ),
                 ],
               ],
@@ -340,15 +353,25 @@ class _CompactPreviewBody extends StatelessWidget {
   }
 }
 
+String _formatDurationMs(int ms) {
+  final totalSec = (ms / 1000).floor().clamp(0, 359999);
+  final min = totalSec ~/ 60;
+  final sec = totalSec % 60;
+  return '$min:${sec.toString().padLeft(2, '0')}';
+}
+
 class _AuroraPreviewBody extends StatelessWidget {
   const _AuroraPreviewBody({
     required this.config,
     required this.title,
     required this.artist,
     required this.coverUrl,
+    required this.upNextCovers,
     required this.playing,
     required this.liked,
     required this.progress,
+    required this.positionMs,
+    required this.durationMs,
     required this.isLight,
     required this.titleColor,
     required this.artistColor,
@@ -366,9 +389,12 @@ class _AuroraPreviewBody extends StatelessWidget {
   final String title;
   final String artist;
   final String coverUrl;
+  final List<String> upNextCovers;
   final bool playing;
   final bool liked;
   final double progress;
+  final int positionMs;
+  final int durationMs;
   final bool isLight;
   final Color titleColor;
   final Color artistColor;
@@ -383,105 +409,298 @@ class _AuroraPreviewBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final innerBg = isLight
+        ? Colors.black.withValues(alpha: 0.05)
+        : Colors.white.withValues(alpha: 0.06);
+    final innerBorder = isLight
+        ? Colors.black.withValues(alpha: 0.08)
+        : Colors.white.withValues(alpha: 0.12);
+    final tileBg = isLight
+        ? Colors.black.withValues(alpha: 0.06)
+        : Colors.white.withValues(alpha: 0.08);
+    final tileBorder = isLight
+        ? Colors.black.withValues(alpha: 0.09)
+        : Colors.white.withValues(alpha: 0.11);
+    final fontFamily = config.fontStyle.fontFamily;
+    final innerRadius = math.max(10.0, config.cornerStyle.radiusDp - 6);
+
     return Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
+      padding: const EdgeInsets.all(10),
+      child: Row(
         children: [
-          Row(
-            children: [
-              if (config.showArtwork) ...[
-                _PreviewCover(
-                  coverUrl: coverUrl,
-                  size: 54,
-                  radius: 14,
-                  accent: accent,
-                  secondary: secondary,
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'SONGNEST',
-                      style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.6,
-                        color: titleColor.withValues(alpha: 0.58),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: titleColor,
-                      ),
-                    ),
-                    if (config.showArtist) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11.5, color: artistColor),
-                      ),
-                    ],
+          // Left main deck card: artwork + up-next strip + metadata + wavy progress
+          Expanded(
+            flex: 19,
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: innerBg,
+                borderRadius: BorderRadius.circular(innerRadius),
+                border: Border.all(color: innerBorder, width: 0.9),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    accent.withValues(alpha: isLight ? 0.12 : 0.24),
+                    secondary.withValues(alpha: isLight ? 0.05 : 0.10),
                   ],
                 ),
               ),
-              if (config.showLikeButton)
-                _MiniIconBtn(
-                  icon: LucideIcons.heart,
-                  color: liked ? const Color(0xFFFF4D7D) : iconColor,
-                  size: 18,
-                  onTap: onToggleLike,
-                ),
-            ],
-          ),
-          if (config.showProgress) ...[
-            const SizedBox(height: 12),
-            _PreviewProgressBar(
-              progress: progress,
-              fillColor: accent,
-              trackColor: isLight
-                  ? Colors.black.withValues(alpha: 0.12)
-                  : Colors.white.withValues(alpha: 0.2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Top row: main cover + faded up-next queue covers
+                  if (config.showArtwork)
+                    Row(
+                      children: [
+                        _PreviewCover(
+                          coverUrl: coverUrl,
+                          size: 46,
+                          radius: 10,
+                          accent: accent,
+                          secondary: secondary,
+                        ),
+                        if (config.showUpNext) ...[
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Row(
+                              children: List.generate(3, (idx) {
+                                final nextUrl = idx < upNextCovers.length
+                                    ? upNextCovers[idx]
+                                    : '';
+                                final fade = 0.56 - (idx * 0.14);
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 5),
+                                  child: Opacity(
+                                    opacity: fade.clamp(0.22, 0.7),
+                                    child: Stack(
+                                      alignment: Alignment.center,
+                                      children: [
+                                        _PreviewCover(
+                                          coverUrl: nextUrl,
+                                          size: 34,
+                                          radius: 8,
+                                          accent: idx.isEven ? secondary : accent,
+                                          secondary: accent,
+                                        ),
+                                        Container(
+                                          width: 16,
+                                          height: 16,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: Colors.black.withValues(alpha: 0.45),
+                                          ),
+                                          child: const Icon(
+                                            LucideIcons.play,
+                                            size: 8,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  const Spacer(),
+                  // Artist & Title + Audio/Output pill
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (config.showArtist)
+                              Text(
+                                artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: fontFamily,
+                                  fontSize: 10.5,
+                                  color: artistColor,
+                                ),
+                              ),
+                            const SizedBox(height: 1),
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: fontFamily,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: titleColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: tileBg,
+                          border: Border.all(color: tileBorder, width: 0.8),
+                        ),
+                        child: Icon(
+                          playing ? LucideIcons.audioLines : LucideIcons.headphones,
+                          size: 12,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (config.showProgress) ...[
+                    const SizedBox(height: 7),
+                    _PreviewProgressBar(
+                      progress: progress,
+                      style: config.progressStyle,
+                      fillColor: accent,
+                      trackColor: isLight
+                          ? Colors.black.withValues(alpha: 0.14)
+                          : Colors.white.withValues(alpha: 0.22),
+                    ),
+                    if (config.showTimestamps) ...[
+                      const SizedBox(height: 3),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _formatDurationMs(positionMs),
+                            style: TextStyle(
+                              fontFamily: fontFamily,
+                              fontSize: 9.5,
+                              color: artistColor,
+                            ),
+                          ),
+                          Text(
+                            _formatDurationMs(durationMs),
+                            style: TextStyle(
+                              fontFamily: fontFamily,
+                              fontSize: 9.5,
+                              color: artistColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ],
+              ),
             ),
-          ],
-          const Spacer(),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _MiniIconBtn(
-                icon: LucideIcons.skipBack,
-                color: iconColor,
-                size: 20,
-                onTap: onPrev,
-              ),
-              const SizedBox(width: 20),
-              _PlayCircleBtn(
-                size: 44,
-                playing: playing,
-                accent: accent,
-                iconColor: playIconColor,
-                onTap: onPlayPause,
-              ),
-              const SizedBox(width: 20),
-              _MiniIconBtn(
-                icon: LucideIcons.skipForward,
-                color: iconColor,
-                size: 20,
-                onTap: onNext,
-              ),
-            ],
+          ),
+          const SizedBox(width: 8),
+          // Right 2x2 Bento tactile button grid
+          Expanded(
+            flex: 10,
+            child: Column(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _BentoControlTile(
+                          icon: config.showLikeButton
+                              ? (liked ? LucideIcons.heart : LucideIcons.plus)
+                              : LucideIcons.sparkles,
+                          iconColor: config.showLikeButton && liked
+                              ? const Color(0xFFFF4D7D)
+                              : iconColor,
+                          bgColor: tileBg,
+                          borderColor: tileBorder,
+                          radius: innerRadius * 0.82,
+                          onTap: config.showLikeButton ? onToggleLike : null,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _BentoControlTile(
+                          icon: playing ? LucideIcons.pause : LucideIcons.play,
+                          iconColor: playIconColor,
+                          bgColor: accent,
+                          borderColor: accent.withValues(alpha: 0.6),
+                          radius: innerRadius * 0.82,
+                          onTap: onPlayPause,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _BentoControlTile(
+                          icon: LucideIcons.skipBack,
+                          iconColor: iconColor,
+                          bgColor: tileBg,
+                          borderColor: tileBorder,
+                          radius: innerRadius * 0.82,
+                          onTap: onPrev,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _BentoControlTile(
+                          icon: LucideIcons.skipForward,
+                          iconColor: iconColor,
+                          bgColor: tileBg,
+                          borderColor: tileBorder,
+                          radius: innerRadius * 0.82,
+                          onTap: onNext,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _BentoControlTile extends StatelessWidget {
+  const _BentoControlTile({
+    required this.icon,
+    required this.iconColor,
+    required this.bgColor,
+    required this.borderColor,
+    required this.radius,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final Color bgColor;
+  final Color borderColor;
+  final double radius;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: borderColor, width: 0.9),
+        ),
+        child: Center(
+          child: Icon(icon, size: 18, color: iconColor),
+        ),
       ),
     );
   }
@@ -611,6 +830,7 @@ class _VinylPreviewBody extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
+              fontFamily: config.fontStyle.fontFamily,
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
               color: titleColor,
@@ -622,7 +842,11 @@ class _VinylPreviewBody extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 10.5, color: artistColor),
+              style: TextStyle(
+                fontFamily: config.fontStyle.fontFamily,
+                fontSize: 10.5,
+                color: artistColor,
+              ),
             ),
           const Spacer(),
           Row(
@@ -667,6 +891,8 @@ class _GlassPreviewBody extends StatelessWidget {
     required this.playing,
     required this.liked,
     required this.progress,
+    required this.positionMs,
+    required this.durationMs,
     required this.isLight,
     required this.titleColor,
     required this.artistColor,
@@ -687,6 +913,8 @@ class _GlassPreviewBody extends StatelessWidget {
   final bool playing;
   final bool liked;
   final double progress;
+  final int positionMs;
+  final int durationMs;
   final bool isLight;
   final Color titleColor;
   final Color artistColor;
@@ -701,6 +929,7 @@ class _GlassPreviewBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fontFamily = config.fontStyle.fontFamily;
     return Padding(
       padding: const EdgeInsets.all(14),
       child: Row(
@@ -731,6 +960,7 @@ class _GlassPreviewBody extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
+                              fontFamily: fontFamily,
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
                               color: titleColor,
@@ -742,7 +972,11 @@ class _GlassPreviewBody extends StatelessWidget {
                               artist,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 11.5, color: artistColor),
+                              style: TextStyle(
+                                fontFamily: fontFamily,
+                                fontSize: 11.5,
+                                color: artistColor,
+                              ),
                             ),
                           ],
                         ],
@@ -758,16 +992,41 @@ class _GlassPreviewBody extends StatelessWidget {
                   ],
                 ),
                 if (config.showProgress) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 9),
                   _PreviewProgressBar(
                     progress: progress,
+                    style: config.progressStyle,
                     fillColor: accent,
                     trackColor: isLight
                         ? Colors.black.withValues(alpha: 0.12)
                         : Colors.white.withValues(alpha: 0.2),
                   ),
+                  if (config.showTimestamps) ...[
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _formatDurationMs(positionMs),
+                          style: TextStyle(
+                            fontFamily: fontFamily,
+                            fontSize: 9.5,
+                            color: artistColor,
+                          ),
+                        ),
+                        Text(
+                          _formatDurationMs(durationMs),
+                          style: TextStyle(
+                            fontFamily: fontFamily,
+                            fontSize: 9.5,
+                            color: artistColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     _MiniIconBtn(
@@ -920,32 +1179,128 @@ class _MiniIconBtn extends StatelessWidget {
 class _PreviewProgressBar extends StatelessWidget {
   const _PreviewProgressBar({
     required this.progress,
+    required this.style,
     required this.fillColor,
     required this.trackColor,
   });
 
   final double progress;
+  final HomeWidgetProgressStyle style;
   final Color fillColor;
   final Color trackColor;
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(99),
-      child: Container(
-        height: 4.5,
-        color: trackColor,
-        child: FractionallySizedBox(
-          alignment: Alignment.centerLeft,
-          widthFactor: progress.clamp(0.05, 1.0),
-          child: Container(
-            decoration: BoxDecoration(
-              color: fillColor,
-              borderRadius: BorderRadius.circular(99),
+    if (style == HomeWidgetProgressStyle.pill) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(99),
+        child: Container(
+          height: 5,
+          color: trackColor,
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: progress.clamp(0.05, 1.0),
+            child: Container(
+              decoration: BoxDecoration(
+                color: fillColor,
+                borderRadius: BorderRadius.circular(99),
+              ),
             ),
           ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 12,
+      width: double.infinity,
+      child: CustomPaint(
+        painter: _WidgetProgressPainter(
+          progress: progress.clamp(0.04, 1.0),
+          style: style,
+          fillColor: fillColor,
+          trackColor: trackColor,
         ),
       ),
     );
   }
+}
+
+class _WidgetProgressPainter extends CustomPainter {
+  const _WidgetProgressPainter({
+    required this.progress,
+    required this.style,
+    required this.fillColor,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final HomeWidgetProgressStyle style;
+  final Color fillColor;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final splitX = (size.width * progress).clamp(6.0, size.width - 4.0);
+
+    if (style == HomeWidgetProgressStyle.dotted) {
+      const dotRadius = 2.1;
+      const step = 7.5;
+      final activePaint = Paint()..color = fillColor;
+      final inactivePaint = Paint()..color = trackColor;
+      for (double x = dotRadius; x <= size.width - dotRadius; x += step) {
+        final isActive = x <= splitX;
+        canvas.drawCircle(
+          Offset(x, cy),
+          isActive ? dotRadius * 1.15 : dotRadius * 0.85,
+          isActive ? activePaint : inactivePaint,
+        );
+      }
+      return;
+    }
+
+    // Wavy Material Expressive squiggly progress bar
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(Offset(splitX, cy), Offset(size.width, cy), trackPaint);
+
+    final wavePath = Path();
+    const amplitude = 2.7;
+    const wavelength = 13.0;
+    for (double x = 0; x <= splitX; x += 1.5) {
+      final y = cy + math.sin((x / wavelength) * 2 * math.pi) * amplitude;
+      if (x == 0) {
+        wavePath.moveTo(x, y);
+      } else {
+        wavePath.lineTo(x, y);
+      }
+    }
+
+    final wavePaint = Paint()
+      ..color = fillColor
+      ..strokeWidth = 2.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawPath(wavePath, wavePaint);
+
+    // Glowing thumb pill/dot at the progress tip
+    final tipY = cy + math.sin((splitX / wavelength) * 2 * math.pi) * amplitude;
+    canvas.drawCircle(
+      Offset(splitX, tipY),
+      3.8,
+      Paint()..color = fillColor,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WidgetProgressPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.style != style ||
+      oldDelegate.fillColor != fillColor ||
+      oldDelegate.trackColor != trackColor;
 }

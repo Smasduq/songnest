@@ -3,8 +3,8 @@
     <string name="widget_label_compact">Songnest · Compact Pill</string>
     <string name="widget_desc_compact">Sleek 4×1 horizontal music bar with artwork and quick playback controls.</string>
 
-    <string name="widget_label_aurora">Songnest · Aurora Card</string>
-    <string name="widget_desc_aurora">Dynamic artwork-tinted 4×2 player card with progress bar and favorite toggle.</string>
+    <string name="widget_label_aurora">Songnest · Bento Deck</string>
+    <string name="widget_desc_aurora">Split album &amp; up-next deck with wavy progress bar and 2×2 tactile controls.</string>
 
     <string name="widget_label_vinyl">Songnest · Vinyl Disc</string>
     <string name="widget_desc_vinyl">Compact 2×2 vinyl record tile with floating play controls and track info.</string>

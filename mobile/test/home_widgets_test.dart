@@ -58,11 +58,15 @@ void main() {
       theme: HomeWidgetTheme.frostedGlass,
       cornerStyle: HomeWidgetCornerStyle.pill,
       accentPreset: HomeWidgetAccentPreset.mintWave,
+      fontStyle: HomeWidgetFontStyle.nothingDots,
+      progressStyle: HomeWidgetProgressStyle.dotted,
       opacity: 0.72,
       showArtwork: true,
       showArtist: false,
       showProgress: false,
       showLikeButton: true,
+      showUpNext: false,
+      showTimestamps: false,
     );
 
     await prefs.setHomeWidgetConfig(custom);
@@ -73,9 +77,13 @@ void main() {
     expect(loaded.theme, HomeWidgetTheme.frostedGlass);
     expect(loaded.cornerStyle, HomeWidgetCornerStyle.pill);
     expect(loaded.accentPreset, HomeWidgetAccentPreset.mintWave);
+    expect(loaded.fontStyle, HomeWidgetFontStyle.nothingDots);
+    expect(loaded.progressStyle, HomeWidgetProgressStyle.dotted);
     expect(loaded.opacity, closeTo(0.72, 0.001));
     expect(loaded.showArtist, isFalse);
     expect(loaded.showProgress, isFalse);
+    expect(loaded.showUpNext, isFalse);
+    expect(loaded.showTimestamps, isFalse);
   });
 
   test('HomeWidgetConfig clamps out-of-range opacity safely', () {
@@ -107,14 +115,41 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Default selected style is Aurora Card
-    expect(find.text('Add Aurora Card to Home Screen'), findsOneWidget);
+    // Default selected style is Bento Deck
+    expect(find.text('Add Bento Deck to Home Screen'), findsOneWidget);
     expect(find.text('1 Songnest widget active on your home screen'),
         findsOneWidget);
 
-    // Switch to Vinyl Disc style
+    // Select Nothing Dots font & verify persistence
+    await tester.scrollUntilVisible(
+      find.text('Nothing Dots'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Nothing Dots').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nothing Dots').first);
+    await tester.pumpAndSettle();
+    expect(
+      prefs.getHomeWidgetConfig().fontStyle,
+      HomeWidgetFontStyle.nothingDots,
+    );
+
+    // Scroll back up to switch to Vinyl Disc style
+    await tester.scrollUntilVisible(
+      find.text('Vinyl Disc'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Vinyl Disc'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Vinyl Disc'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Add Vinyl Disc to Home Screen'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Add Vinyl Disc to Home Screen'), findsOneWidget);
     expect(prefs.getHomeWidgetConfig().selectedStyle, HomeWidgetStyle.vinyl);
 

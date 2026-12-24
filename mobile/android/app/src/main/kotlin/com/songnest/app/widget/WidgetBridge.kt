@@ -52,21 +52,33 @@ class WidgetBridge(private val context: Context) :
                 @Suppress("UNCHECKED_CAST")
                 val playback = call.argument<Map<String, Any?>>("playback") ?: emptyMap()
 
+                val rawUpNext = (playback["upNextCovers"] as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.take(3)
+                    ?: emptyList()
+
                 val next = SongnestWidgetState(
                     selectedStyle = (config["selectedStyle"] as? String) ?: "aurora",
                     theme = (config["theme"] as? String) ?: "dynamic_art",
                     cornerRadiusDp = ((config["cornerRadiusDp"] as? Number)?.toFloat() ?: 22f),
                     accentColorArgb = (config["accentColorArgb"] as? Number)?.toInt(),
+                    fontStyle = (config["fontStyle"] as? String) ?: "modern",
+                    progressStyle = (config["progressStyle"] as? String) ?: "wavy",
                     opacity = ((config["opacity"] as? Number)?.toFloat() ?: 0.92f),
                     showArtwork = (config["showArtwork"] as? Boolean) ?: true,
                     showArtist = (config["showArtist"] as? Boolean) ?: true,
                     showProgress = (config["showProgress"] as? Boolean) ?: true,
                     showLikeButton = (config["showLikeButton"] as? Boolean) ?: true,
+                    showUpNext = (config["showUpNext"] as? Boolean) ?: true,
+                    showTimestamps = (config["showTimestamps"] as? Boolean) ?: true,
                     hasTrack = (playback["hasTrack"] as? Boolean) ?: false,
                     title = (playback["title"] as? String) ?: "Songnest",
                     artist = (playback["artist"] as? String) ?: "Tap to play music",
                     album = (playback["album"] as? String) ?: "",
                     coverUrl = (playback["coverUrl"] as? String) ?: "",
+                    upNextCovers = rawUpNext,
                     playing = (playback["playing"] as? Boolean) ?: false,
                     liked = (playback["liked"] as? Boolean) ?: false,
                     positionMs = ((playback["positionMs"] as? Number)?.toLong() ?: 0L),
