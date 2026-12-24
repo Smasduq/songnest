@@ -248,7 +248,10 @@ jobs:
           if [[ "$MATRIX_ARGS" =~ --target[[:space:]]+([^[:space:]]+) ]]; then
             TARGET="${BASH_REMATCH[1]}"
           fi
-          CARGO_BUILD_TARGET="$TARGET" npm run desktop:sidecar
+          if [ -n "$TARGET" ]; then
+            export CARGO_BUILD_TARGET="$TARGET"
+          fi
+          npm run desktop:sidecar
 
       # Allow desktop builds to succeed even when TAURI_SIGNING_PRIVATE_KEY is
       # not yet configured in repository secrets.
