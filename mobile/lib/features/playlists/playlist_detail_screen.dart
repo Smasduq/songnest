@@ -115,7 +115,19 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     }
   }
 
-  Future<void> _downloadAll() async {
+  String _trackMapKey(
+    Song song, {
+    UserPlaylist? localPl,
+    CuratedPlaylist? curated,
+  }) =>
+      localPl != null
+          ? 'pl-${localPl.id}-${song.id}'
+          : 'cpl-${curated?.id ?? 0}-${song.id}';
+
+  Future<void> _downloadAll({
+    UserPlaylist? localPl,
+    CuratedPlaylist? curated,
+  }) async {
     final data = ref.read(musicDataProvider);
     final dataCtrl = ref.read(musicDataProvider.notifier);
     var queued = 0;
@@ -123,7 +135,8 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       final dz = song.deezerId ?? dzOf(song);
       if (dz != null && !data.isDownloaded(song)) {
         queued++;
-        unawaited(dataCtrl.downloadSong(dz, 'pl-dz:$dz'));
+        final mapKey = _trackMapKey(song, localPl: localPl, curated: curated);
+        unawaited(dataCtrl.downloadSong(dz, mapKey));
       }
     }
     if (queued == 0) {
@@ -200,6 +213,40 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     final heroCover = localPl != null
         ? (localPl.covers.isNotEmpty ? localPl.covers.first : '')
         : (curated?.coverUrl ?? '');
+
+    // Compute live playlist-wide download progress across all tracks
+    var downloadableCount = 0;
+    var downloadedCount = 0;
+    var activeCount = 0;
+    var queuedCount = 0;
+    var activeProgressSum = 0.0;
+    for (final song in _tracks) {
+      final dz = song.deezerId ?? dzOf(song);
+      final isDone = data.isDownloaded(song);
+      if (dz == null && !isDone) continue;
+      downloadableCount++;
+      if (isDone) {
+        downloadedCount++;
+        continue;
+      }
+      final mapKey = _trackMapKey(song, localPl: localPl, curated: curated);
+      final dl = dlMap[mapKey];
+      if (dl != null) {
+        if (dl.state == DlState.working) {
+          activeCount++;
+          activeProgressSum += (dl.progress / 100.0).clamp(0.0, 1.0);
+        } else if (dl.state == DlState.queued) {
+          queuedCount++;
+        }
+      }
+    }
+    final isDownloadingPlaylist = activeCount > 0 || queuedCount > 0;
+    final allDownloaded =
+        downloadableCount > 0 && downloadedCount == downloadableCount;
+    final playlistProgress = downloadableCount > 0
+        ? ((downloadedCount + activeProgressSum) / downloadableCount)
+            .clamp(0.0, 1.0)
+        : 0.0;
 
     if (_error != null && _tracks.isEmpty && !_loading) {
       return Padding(
@@ -346,17 +393,24 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                       ),
                       if (_tracks.isNotEmpty)
                         IconButton.outlined(
-                          onPressed: _downloadAll,
-                          tooltip: 'Download all',
+                          onPressed: () =>
+                              _downloadAll(localPl: localPl, curated: curated),
+                          tooltip: allDownloaded
+                              ? 'All tracks downloaded'
+                              : 'Download all',
                           style: IconButton.styleFrom(
                             side: BorderSide(
-                              color: c.border.withValues(alpha: 0.7),
+                              color: allDownloaded
+                                  ? c.primary.withValues(alpha: 0.7)
+                                  : c.border.withValues(alpha: 0.7),
                             ),
                           ),
                           icon: Icon(
-                            LucideIcons.download,
+                            allDownloaded
+                                ? LucideIcons.circleCheck
+                                : LucideIcons.download,
                             size: 18,
-                            color: c.foreground,
+                            color: allDownloaded ? c.primary : c.foreground,
                           ),
                         ),
                       if (curated != null && _tracks.isNotEmpty)
@@ -425,6 +479,73 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                   ),
                 ],
               ),
+              if (isDownloadingPlaylist) ...[
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: c.card.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: c.primary.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            LucideIcons.download,
+                            size: 15,
+                            color: c.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Downloading playlist · $downloadedCount / $downloadableCount tracks',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: c.foreground,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${(playlistProgress * 100).round()}%',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: c.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: playlistProgress,
+                          minHeight: 6,
+                          backgroundColor: c.subtleFill,
+                          color: c.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        [
+                          if (activeCount > 0) '$activeCount downloading',
+                          if (queuedCount > 0) '$queuedCount queued',
+                        ].join(' · '),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: c.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
               if (_loading) ...[
                 const SkeletonCard(),

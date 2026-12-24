@@ -3,6 +3,19 @@
 Songnest is a cross-platform music library and player built in Rust.
 Releases are cut from tags like `v0.2.0`.
 
+## v0.6.3 — 2026-12-24
+
+Removes the 100-track Spotify playlist import cap, adds live playlist download progress, and fixes Windows & macOS Intel desktop release packaging.
+
+### Fixes & Improvements
+
+- **Android (`mobile/`):** Remove the 100-track Spotify embed limit by paginating `fetchPlaylist` via Spotify Pathfinder when a playlist has 100+ tracks (up to 5,000 tracks).
+- **Android (`mobile/`):** Fix playlist-wide "Download all" progress tracking and add a live **Downloading playlist · X / Y tracks** progress card inside `PlaylistDetailScreen`.
+- **Desktop CI (`.github/workflows/publish-alpha.yml`, `web/`):** Bundle `bin/*` resources for Windows NSIS and pass `--target` to `build-sidecar.mjs` for macOS Intel (`x86_64-apple-darwin`).
+
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.6.2...v0.6.3
+
+
 ## v0.6.2 — 2026-12-24
 
 Redesigned Android home screen widgets, wavy progress bars, Nothing-style pixel fonts, and a true black AMOLED app theme.

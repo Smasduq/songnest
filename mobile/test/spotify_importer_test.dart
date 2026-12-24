@@ -1,6 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:songnest_mobile/core/local/deezer_client.dart';
 import 'package:songnest_mobile/core/local/spotify_importer.dart';
 import 'package:songnest_mobile/core/models/music_models.dart';
+
+class _StubDeezerClient extends DeezerClient {
+  @override
+  Future<List<SearchHit>> searchSongs(String query) async => const [];
+}
 
 void main() {
   group('SpotifyImporter', () {
@@ -80,6 +90,97 @@ void main() {
       );
       expect(scoreDeezerCandidate(sp, good), greaterThan(scoreDeezerCandidate(sp, bad)));
       expect(scoreDeezerCandidate(sp, good), greaterThanOrEqualTo(90));
+    });
+
+    test('paginates beyond 100 tracks via Pathfinder when accessToken is present',
+        () async {
+      final initial100 = List.generate(
+        100,
+        (i) => {
+          'title': 'Track $i',
+          'subtitle': 'Artist $i',
+          'duration': 180000,
+          'uri': 'spotify:track:$i',
+        },
+      );
+      final embedJson = jsonEncode({
+        'props': {
+          'pageProps': {
+            'state': {
+              'settings': {
+                'session': {'accessToken': 'test-token-123'},
+              },
+              'data': {
+                'entity': {
+                  'name': 'Big Playlist',
+                  'coverArt': {
+                    'sources': [
+                      {'url': 'https://i.scdn.co/image/big'}
+                    ]
+                  },
+                  'trackList': initial100,
+                },
+              },
+            },
+          },
+        },
+      });
+      final embedHtml =
+          '<html><body><script id="__NEXT_DATA__" type="application/json">$embedJson</script></body></html>';
+
+      final mockClient = MockClient((req) async {
+        if (req.url.host == 'open.spotify.com') {
+          return http.Response(embedHtml, 200);
+        }
+        if (req.url.host == 'api-partner.spotify.com') {
+          expect(req.headers['Authorization'], 'Bearer test-token-123');
+          final extra25 = List.generate(
+            25,
+            (i) => {
+              'itemV2': {
+                'data': {
+                  'name': 'Track ${100 + i}',
+                  'uri': 'spotify:track:${100 + i}',
+                  'trackDuration': {'totalMilliseconds': 200000},
+                  'artists': {
+                    'items': [
+                      {
+                        'profile': {'name': 'Artist ${100 + i}'}
+                      }
+                    ]
+                  },
+                },
+              },
+            },
+          );
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'playlistV2': {
+                  'content': {
+                    'totalCount': 125,
+                    'items': extra25,
+                  },
+                },
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final importer = SpotifyImporter(
+        deezer: _StubDeezerClient(),
+        clientFactory: () => mockClient,
+      );
+      final res = await importer.previewFromUrl(
+        'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
+      );
+      expect(res.playlistName, 'Big Playlist');
+      expect(res.totalTracks, 125);
+      expect(res.truncated, isFalse);
+      expect(res.tracks.last.spotify.title, 'Track 124');
     });
   });
 }

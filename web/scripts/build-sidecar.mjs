@@ -15,13 +15,18 @@ const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = dirname(here);
 const repoRoot = dirname(webRoot);
 
+const target = process.env.CARGO_BUILD_TARGET?.trim() || "";
 const exe = process.platform === "win32" ? "songnest.exe" : "songnest";
-const built = join(repoRoot, "target", "release", exe);
+const built = target
+  ? join(repoRoot, "target", target, "release", exe)
+  : join(repoRoot, "target", "release", exe);
 const destDir = join(webRoot, "src-tauri", "bin");
 const dest = join(destDir, exe);
 
-console.log(`building ${exe}…`);
-execFileSync("cargo", ["build", "--release", "-p", "songnest"], {
+console.log(`building ${exe}${target ? ` (${target})` : ""}…`);
+const cargoArgs = ["build", "--release", "-p", "songnest"];
+if (target) cargoArgs.push("--target", target);
+execFileSync("cargo", cargoArgs, {
   cwd: repoRoot,
   stdio: "inherit",
 });

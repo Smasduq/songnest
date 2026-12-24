@@ -90,12 +90,14 @@ class ParsedSpotifyEmbed {
     required this.coverUrl,
     required this.tracks,
     required this.truncated,
+    this.accessToken = '',
   });
 
   final String name;
   final String coverUrl;
   final List<SpotifyTrackInfo> tracks;
   final bool truncated;
+  final String accessToken;
 }
 
 /// Parse `<script id="__NEXT_DATA__" type="application/json">...</script>` from
@@ -162,11 +164,25 @@ ParsedSpotifyEmbed parseSpotifyEmbedHtml(String html) {
       ),
     );
   }
+  var accessToken = '';
+  final settings = pageProps?['state']?['settings'] as Map<String, dynamic>?;
+  final session = settings?['session'] as Map<String, dynamic>?;
+  if (session != null && session['accessToken'] is String) {
+    accessToken = (session['accessToken'] as String).trim();
+  }
+  if (accessToken.isEmpty) {
+    final tokenMatch = RegExp(r'"accessToken"\s*:\s*"([^"]+)"').firstMatch(html);
+    if (tokenMatch != null) {
+      accessToken = tokenMatch.group(1)?.trim() ?? '';
+    }
+  }
+
   return ParsedSpotifyEmbed(
     name: name,
     coverUrl: coverUrl,
     tracks: tracks,
     truncated: truncated,
+    accessToken: accessToken,
   );
 }
 
@@ -383,17 +399,34 @@ class SpotifyImporter {
         throw Exception('Spotify returned HTTP ${res.statusCode}');
       }
       final parsed = parseSpotifyEmbedHtml(res.body);
+      var allTracks = parsed.tracks;
+      var truncated = parsed.truncated;
+
+      if (truncated && parsed.accessToken.isNotEmpty) {
+        final paginated = await _fetchRemainingViaPathfinder(
+          client: client,
+          playlistId: playlistId,
+          accessToken: parsed.accessToken,
+          initialTracks: allTracks,
+          onStatus: onStatus,
+        );
+        if (paginated != null) {
+          allTracks = paginated.tracks;
+          truncated = paginated.truncated;
+        }
+      }
+
       final name = (customName != null && customName.trim().isNotEmpty)
           ? customName.trim()
           : parsed.name;
-      onStatus?.call('Matching ${parsed.tracks.length} tracks...');
-      final matched = await _matchAll(parsed.tracks, onProgress: onProgress);
+      onStatus?.call('Matching ${allTracks.length} tracks...');
+      final matched = await _matchAll(allTracks, onProgress: onProgress);
       return SpotifyPreviewResult(
         playlistName: name,
         coverUrl: parsed.coverUrl,
         sourceUrl: resolvedUrl,
         tracks: matched,
-        truncated: parsed.truncated,
+        truncated: truncated,
       );
     } finally {
       client.close();
@@ -487,5 +520,126 @@ class SpotifyImporter {
       );
     }
     return SpotifyPreviewItem(spotify: sp);
+  }
+
+  Future<({List<SpotifyTrackInfo> tracks, bool truncated})?>
+      _fetchRemainingViaPathfinder({
+    required http.Client client,
+    required String playlistId,
+    required String accessToken,
+    required List<SpotifyTrackInfo> initialTracks,
+    void Function(String status)? onStatus,
+  }) async {
+    const pageLimit = 100;
+    const maxTracks = 5000;
+    const sha256Hash =
+        '19ff1327c29e99c208c86d7a9d8f1929cfdf3d3202a0ff4253c821f1901aa94d';
+
+    final out = <SpotifyTrackInfo>[...initialTracks];
+    var offset = initialTracks.length;
+    var totalCount = 0;
+
+    try {
+      while (out.length < maxTracks) {
+        final variables = jsonEncode({
+          'uri': 'spotify:playlist:$playlistId',
+          'offset': offset,
+          'limit': pageLimit,
+          'enableWatchFeedEntrypoint': false,
+        });
+        final extensions = jsonEncode({
+          'persistedQuery': {
+            'version': 1,
+            'sha256Hash': sha256Hash,
+          },
+        });
+        final uri = Uri.https(
+          'api-partner.spotify.com',
+          '/pathfinder/v1/query',
+          {
+            'operationName': 'fetchPlaylist',
+            'variables': variables,
+            'extensions': extensions,
+          },
+        );
+        final res = await client.get(
+          uri,
+          headers: {
+            'User-Agent': _browserUa,
+            'Authorization': 'Bearer $accessToken',
+            'app-platform': 'WebPlayer',
+          },
+        ).timeout(const Duration(seconds: 12));
+
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          return out.length > initialTracks.length
+              ? (tracks: out, truncated: true)
+              : null;
+        }
+
+        final decoded = jsonDecode(res.body);
+        if (decoded is! Map<String, dynamic>) break;
+        final data = decoded['data'] as Map<String, dynamic>?;
+        final playlistV2 = data?['playlistV2'] as Map<String, dynamic>?;
+        final content = playlistV2?['content'] as Map<String, dynamic>?;
+        if (content == null) break;
+
+        totalCount = (content['totalCount'] as num?)?.toInt() ?? totalCount;
+        final items = content['items'] as List<dynamic>?;
+        if (items == null || items.isEmpty) {
+          return (tracks: out, truncated: false);
+        }
+
+        var added = 0;
+        for (final entry in items) {
+          if (entry is! Map<String, dynamic>) continue;
+          final itemV2 = entry['itemV2'] as Map<String, dynamic>?;
+          final itemData = itemV2?['data'] as Map<String, dynamic>?;
+          if (itemData == null) continue;
+          final title = (itemData['name'] ?? '').toString().trim();
+          if (title.isEmpty) continue;
+
+          final artistsObj = itemData['artists'] as Map<String, dynamic>?;
+          final artistItems = artistsObj?['items'] as List<dynamic>? ?? const [];
+          final artistNames = <String>[];
+          for (final a in artistItems) {
+            if (a is Map<String, dynamic>) {
+              final profile = a['profile'] as Map<String, dynamic>?;
+              final name = (profile?['name'] ?? '').toString().trim();
+              if (name.isNotEmpty) artistNames.add(name);
+            }
+          }
+          final durObj = itemData['trackDuration'] as Map<String, dynamic>?;
+          final durationMs = (durObj?['totalMilliseconds'] as num?)?.toInt() ?? 0;
+          final trackUri = (itemData['uri'] ?? '').toString();
+
+          out.add(
+            SpotifyTrackInfo(
+              title: title,
+              artist: artistNames.join(', '),
+              duration: (durationMs + 500) ~/ 1000,
+              uri: trackUri,
+            ),
+          );
+          added++;
+        }
+
+        if (totalCount > 0) {
+          onStatus?.call('Fetching tracks (${out.length}/$totalCount)...');
+        } else {
+          onStatus?.call('Fetching tracks (${out.length})...');
+        }
+
+        offset += items.length;
+        if (added == 0 || (totalCount > 0 && offset >= totalCount)) {
+          return (tracks: out, truncated: false);
+        }
+      }
+      return (tracks: out, truncated: totalCount > out.length);
+    } catch (_) {
+      return out.length > initialTracks.length
+          ? (tracks: out, truncated: true)
+          : null;
+    }
   }
 }
