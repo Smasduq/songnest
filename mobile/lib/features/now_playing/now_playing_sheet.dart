@@ -240,8 +240,8 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                     begin: Alignment.topCenter,
                                     end: Alignment.bottomCenter,
                                     colors: [
-                                      c.background.withValues(alpha: 0.42),
-                                      c.background.withValues(alpha: 0.78),
+                                      c.background.withValues(alpha: 0.28),
+                                      c.background.withValues(alpha: 0.66),
                                       c.background,
                                     ],
                                   ),
@@ -269,10 +269,10 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                             child: Column(
                               children: [
                                 Container(
-                                  width: 46,
-                                  height: 5,
+                                  width: 54,
+                                  height: 5.5,
                                   decoration: BoxDecoration(
-                                    color: c.muted,
+                                    color: c.border,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                 ),
@@ -367,12 +367,31 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                           constraints: const BoxConstraints(
                                             maxWidth: 320,
                                           ),
-                                          child: AspectRatio(
-                                            aspectRatio: 1,
-                                            child: SongArtwork(
-                                              url: track.coverUrl,
-                                              borderRadius: 24,
-                                              iconSize: 54,
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(26),
+                                              border: Border.all(
+                                                color: c.primary
+                                                    .withValues(alpha: 0.55),
+                                                width: 2.0,
+                                              ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: c.primary
+                                                      .withValues(alpha: 0.22),
+                                                  blurRadius: 24,
+                                                  offset: const Offset(0, 10),
+                                                ),
+                                              ],
+                                            ),
+                                            child: AspectRatio(
+                                              aspectRatio: 1,
+                                              child: SongArtwork(
+                                                url: track.coverUrl,
+                                                borderRadius: 24,
+                                                iconSize: 56,
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -402,18 +421,19 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
                                           MarqueeText(
                                             text: track.title,
                                             style: TextStyle(
-                                              fontSize: full ? 16 : 22,
-                                              fontWeight: FontWeight.w600,
-                                              letterSpacing: -0.3,
+                                              fontSize: full ? 17 : 24,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: -0.4,
                                               color: c.foreground,
                                             ),
                                           ),
-                                          const SizedBox(height: 2),
+                                          const SizedBox(height: 3),
                                           MarqueeText(
                                             text:
                                                 '${track.artist} · ${track.album}',
                                             style: TextStyle(
-                                              fontSize: full ? 13.5 : 15,
+                                              fontSize: full ? 14 : 15.5,
+                                              fontWeight: FontWeight.w600,
                                               color: c.mutedForeground,
                                             ),
                                           ),

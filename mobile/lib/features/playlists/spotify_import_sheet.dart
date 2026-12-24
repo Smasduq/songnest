@@ -446,8 +446,8 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
                       borderRadius: BorderRadius.circular(999),
                       child: LinearProgressIndicator(
                         value: _total > 0 ? _completed / _total : null,
-                        minHeight: 6,
-                        backgroundColor: c.border.withValues(alpha: 0.4),
+                        minHeight: 8,
+                        backgroundColor: c.border.withValues(alpha: 0.55),
                         valueColor: AlwaysStoppedAnimation<Color>(c.primary),
                       ),
                     ),
@@ -561,8 +561,14 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
               if (preview.truncated) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'Spotify embed caps at 100 tracks. Use CSV / Text for larger playlists.',
-                  style: TextStyle(fontSize: 11.5, color: c.mutedForeground),
+                  preview.totalInPlaylist != null
+                      ? 'Loaded ${preview.totalTracks} of ${preview.totalInPlaylist} tracks (URL limit: $kMaxSpotifyImportTracks). Use CSV / Text for even larger playlists.'
+                      : 'Loaded first ${preview.totalTracks} tracks. Use CSV / Text if more tracks exist.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: c.mutedForeground,
+                  ),
                 ),
               ],
               const SizedBox(height: 6),

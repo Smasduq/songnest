@@ -378,101 +378,131 @@ class _SongCardState extends State<SongCard>
           onLongPress: _openContextMenu,
           child: Transform.translate(
             offset: Offset(_dragX, 0),
-            child: Material(
-              color: widget.active
-                  ? c.foreground.withValues(alpha: 0.08)
-                  : c.background,
-              borderRadius: BorderRadius.circular(18),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: () {
-                  if (!_tapBlocked) widget.onPlay();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    children: [
-                      // Artwork + EqChip / Resolving overlay
-                      SizedBox(
-                        width: 52,
-                        height: 52,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(13),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              SongArtwork(
-                                url: widget.song.coverUrl,
-                                width: 52,
-                                height: 52,
-                                borderRadius: 13,
-                              ),
-                              if (widget.resolving)
-                                ColoredBox(
-                                  color: c.background.withValues(alpha: 0.65),
-                                  child: Center(
-                                    child: SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: c.foreground,
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: widget.active
+                    ? LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          c.primary.withValues(alpha: 0.20),
+                          c.accent.withValues(alpha: 0.12),
+                        ],
+                      )
+                    : null,
+                color: widget.active ? null : c.card.withValues(alpha: 0.88),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: widget.active
+                      ? c.primary.withValues(alpha: 0.85)
+                      : c.border.withValues(alpha: 0.65),
+                  width: widget.active ? 1.8 : 1.4,
+                ),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(20),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () {
+                    if (!_tapBlocked) widget.onPlay();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 11,
+                    ),
+                    child: Row(
+                      children: [
+                        // Artwork + EqChip / Resolving overlay
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color: widget.active
+                                  ? c.primary.withValues(alpha: 0.8)
+                                  : c.border.withValues(alpha: 0.55),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(13.5),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                SongArtwork(
+                                  url: widget.song.coverUrl,
+                                  width: 56,
+                                  height: 56,
+                                  borderRadius: 13.5,
+                                ),
+                                if (widget.resolving)
+                                  ColoredBox(
+                                    color: c.background.withValues(alpha: 0.65),
+                                    child: Center(
+                                      child: SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                          color: c.primary,
+                                        ),
                                       ),
                                     ),
                                   ),
+                                if (widget.active && !widget.resolving)
+                                  EqChip(playing: widget.playing),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 13),
+
+                        // Title, artist · album, duration
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.song.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.2,
+                                  color: c.foreground,
                                 ),
-                              if (widget.active && !widget.resolving)
-                                EqChip(playing: widget.playing),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${widget.song.artist} · ${widget.song.album}${widget.localOnly ? ' · local only' : ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: c.mutedForeground,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                formatTime(widget.song.duration),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.6,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                  color: c.mutedForeground,
+                                ),
+                              ),
                             ],
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-
-                      // Title, artist · album, duration
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.song.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
-                                color: c.foreground,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${widget.song.artist} · ${widget.song.album}${widget.localOnly ? ' · local only' : ''}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: c.mutedForeground,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              formatTime(widget.song.duration),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                letterSpacing: 1.8,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                                color: c.mutedForeground,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                       const SizedBox(width: 6),
 
                       // Status indicators
@@ -551,7 +581,7 @@ class _SongCardState extends State<SongCard>
                         visualDensity: VisualDensity.compact,
                         icon: Icon(
                           LucideIcons.ellipsisVertical,
-                          size: 18,
+                          size: 19,
                           color: c.mutedForeground,
                         ),
                       ),
@@ -559,6 +589,7 @@ class _SongCardState extends State<SongCard>
                   ),
                 ),
               ),
+            ),
             ),
           ),
         ),
@@ -585,11 +616,11 @@ class _ProgressRingPainter extends CustomPainter {
     final trackPaint = Paint()
       ..color = trackColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2;
+      ..strokeWidth = 2.8;
     final fillPaint = Paint()
       ..color = fillColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
+      ..strokeWidth = 2.8
       ..strokeCap = StrokeCap.round;
 
     canvas.drawCircle(center, radius, trackPaint);

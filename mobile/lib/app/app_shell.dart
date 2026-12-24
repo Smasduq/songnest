@@ -159,6 +159,30 @@ class _AppShellState extends ConsumerState<AppShell> {
         backgroundColor: c.background,
         body: Stack(
           children: [
+            // Rich ambient theme gradient wash across top of app
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 290,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        c.primary.withValues(alpha: 0.22),
+                        c.accent.withValues(alpha: 0.12),
+                        c.background.withValues(alpha: 0.0),
+                      ],
+                      stops: const [0.0, 0.45, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
             // Main scrollable body with edge-swipe-back
             Positioned.fill(
               child: GestureDetector(
@@ -211,7 +235,8 @@ class _AppShellState extends ConsumerState<AppShell> {
               child: GlassContainer(
                 border: Border(
                   bottom: BorderSide(
-                    color: c.border.withValues(alpha: 0.25),
+                    color: c.border.withValues(alpha: 0.65),
+                    width: 1.5,
                   ),
                 ),
                 padding: EdgeInsets.only(
@@ -233,13 +258,13 @@ class _AppShellState extends ConsumerState<AppShell> {
                                 tooltip: 'Back',
                                 icon: Icon(
                                   LucideIcons.chevronLeft,
-                                  color: c.mutedForeground,
+                                  color: c.foreground,
                                 ),
                               )
                             else
                               const Padding(
                                 padding: EdgeInsets.symmetric(horizontal: 4),
-                                child: SongnestLogoMark(size: 32),
+                                child: SongnestLogoMark(size: 34),
                               ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -248,9 +273,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: -0.2,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.3,
                                   color: c.foreground,
                                 ),
                               ),
@@ -306,7 +331,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                                   sigmaY: 28,
                                 ),
                                 child: Opacity(
-                                  opacity: 0.42,
+                                  opacity: 0.56,
                                   child: SongArtworkImage(
                                     url: activeTrack.coverUrl,
                                     fit: BoxFit.cover,
@@ -319,8 +344,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                                     begin: Alignment.bottomCenter,
                                     end: Alignment.topCenter,
                                     colors: [
-                                      c.background.withValues(alpha: 0.78),
-                                      c.background.withValues(alpha: 0.38),
+                                      c.background.withValues(alpha: 0.72),
+                                      c.background.withValues(alpha: 0.30),
                                       Colors.transparent,
                                     ],
                                   ),
@@ -332,12 +357,15 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                     GlassContainer(
                       borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(24),
+                        top: Radius.circular(26),
                       ),
-                      opacity: activeTrack != null ? 0.58 : 0.74,
+                      opacity: activeTrack != null ? 0.62 : 0.80,
                       border: Border(
                         top: BorderSide(
-                          color: c.border.withValues(alpha: 0.4),
+                          color: activeTrack != null
+                              ? c.primary.withValues(alpha: 0.45)
+                              : c.border.withValues(alpha: 0.72),
+                          width: 1.6,
                         ),
                       ),
                       padding: EdgeInsets.only(bottom: bottomPad),
@@ -680,10 +708,25 @@ class _NavTabItem extends StatelessWidget {
             ? const Duration(milliseconds: 240)
             : Duration.zero,
         curve: Curves.easeOutBack,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
         decoration: BoxDecoration(
-          color: active ? c.primary.withValues(alpha: 0.16) : Colors.transparent,
+          gradient: active
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    c.primary.withValues(alpha: 0.28),
+                    c.accent.withValues(alpha: 0.16),
+                  ],
+                )
+              : null,
           borderRadius: BorderRadius.circular(18),
+          border: active
+              ? Border.all(
+                  color: c.primary.withValues(alpha: 0.55),
+                  width: 1.5,
+                )
+              : null,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -698,7 +741,7 @@ class _NavTabItem extends StatelessWidget {
               curve: Curves.elasticOut,
               child: Icon(
                 icon,
-                size: 20,
+                size: 22,
                 color: active ? c.primary : c.mutedForeground,
               ),
             ),
@@ -706,8 +749,8 @@ class _NavTabItem extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                fontSize: 12,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
                 color: active ? c.primary : c.mutedForeground,
               ),
             ),

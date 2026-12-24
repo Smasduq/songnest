@@ -13,7 +13,7 @@ class SongnestSeekBar extends StatefulWidget {
     required this.value,
     required this.durationSeconds,
     required this.onSeek,
-    this.barHeight = 6,
+    this.barHeight = 8,
     this.showTimePill = true,
   });
 
@@ -95,33 +95,41 @@ class _SongnestSeekBarState extends State<SongnestSeekBar> {
                   height: widget.barHeight,
                   width: width,
                   decoration: BoxDecoration(
-                    color: c.foreground.withValues(alpha: 0.16),
+                    color: c.foreground.withValues(alpha: 0.22),
                     borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: c.border.withValues(alpha: 0.45),
+                      width: 1.0,
+                    ),
                   ),
                   child: FractionallySizedBox(
                     alignment: Alignment.centerLeft,
                     widthFactor: ratio,
                     child: Container(
                       decoration: BoxDecoration(
-                        color: c.foreground,
+                        gradient: LinearGradient(
+                          colors: [c.primary, c.accent],
+                        ),
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
                   ),
                 ),
-                if (dragging)
+                if (dragging || widget.barHeight >= 6)
                   Positioned(
-                    left: (ratio * width - 7).clamp(0.0, (width - 14).clamp(0.0, width)),
+                    left: (ratio * width - (dragging ? 8 : 6))
+                        .clamp(0.0, (width - (dragging ? 16 : 12)).clamp(0.0, width)),
                     child: Container(
-                      width: 14,
-                      height: 14,
+                      width: dragging ? 16 : 12,
+                      height: dragging ? 16 : 12,
                       decoration: BoxDecoration(
                         color: c.foreground,
                         shape: BoxShape.circle,
+                        border: Border.all(color: c.primary, width: 2.0),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            blurRadius: 4,
+                            color: c.primary.withValues(alpha: 0.4),
+                            blurRadius: 6,
                           ),
                         ],
                       ),
@@ -153,7 +161,7 @@ class MobileSeekBar extends ConsumerWidget {
       child: SongnestSeekBar(
         value: (time.positionSeconds / dur).clamp(0.0, 1.0),
         durationSeconds: dur,
-        barHeight: 3,
+        barHeight: 4.5,
         showTimePill: false,
         onSeek: (r) => ref.read(playerProvider.notifier).seekToRatio(r),
       ),

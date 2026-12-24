@@ -224,13 +224,13 @@ class InnerTubeStreamResolver {
         'User-Agent': _kWebUserAgent,
         'X-YouTube-Client-Name': '1',
         'X-YouTube-Client-Version': _kWebClientVersion,
-        if (visitorData != null) 'X-Goog-Visitor-Id': visitorData,
+        'X-Goog-Visitor-Id': ?visitorData,
       };
       final clientCtx = <String, dynamic>{
         'clientName': 'WEB',
         'clientVersion': _kWebClientVersion,
         'hl': 'en',
-        if (visitorData != null) 'visitorData': visitorData,
+        'visitorData': ?visitorData,
       };
       final res = await client
           .post(
@@ -426,11 +426,11 @@ class InnerTubeStreamResolver {
         'User-Agent': spec.userAgent,
         'X-YouTube-Client-Name': spec.clientId,
         'X-YouTube-Client-Version': spec.clientVersion,
-        if (visitorData != null) 'X-Goog-Visitor-Id': visitorData,
+        'X-Goog-Visitor-Id': ?visitorData,
       };
       final clientPayload = <String, dynamic>{
         ...spec.clientPayload,
-        if (visitorData != null) 'visitorData': visitorData,
+        'visitorData': ?visitorData,
       };
 
       final res = await client

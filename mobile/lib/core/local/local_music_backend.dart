@@ -981,29 +981,38 @@ class LocalMusicBackend implements MusicBackend {
   // --- Time-Synced Lyrics (Offline SQLite cache + LRCLIB) ---
 
   @override
-  Future<LyricsResponse> fetchLyrics(Song song) async {
+  Future<LyricsResponse> fetchLyrics(Song song, {bool fresh = false}) async {
     final dz = song.deezerId ?? dzOf(song);
     final dzKey = dz != null ? 'dz-$dz' : null;
 
+    if (fresh) {
+      await _db.deleteLyrics(song.id);
+      if (dzKey != null && dzKey != song.id) {
+        await _db.deleteLyrics(dzKey);
+      }
+    }
+
     // 1. Offline SQLite cache first (exact key, then dz twin)
-    for (final cand in [song.id, if (dzKey != null && dzKey != song.id) dzKey]) {
-      final cached = await _db.getCachedLyrics(cand);
-      if (cached != null) {
-        if (cached.instrumental) {
+    if (!fresh) {
+      for (final cand in [song.id, if (dzKey != null && dzKey != song.id) dzKey]) {
+        final cached = await _db.getCachedLyrics(cand);
+        if (cached != null) {
+          if (cached.instrumental) {
+            return LyricsResponse(
+              instrumental: true,
+              offsetMs: cached.offsetMs,
+              fromCache: true,
+            );
+          }
+          final synced = cached.lrc != null ? parseLrc(cached.lrc!) : null;
           return LyricsResponse(
-            instrumental: true,
+            synced: synced != null && synced.isNotEmpty ? synced : null,
+            plain: cached.plain,
+            instrumental: false,
             offsetMs: cached.offsetMs,
             fromCache: true,
           );
         }
-        final synced = cached.lrc != null ? parseLrc(cached.lrc!) : null;
-        return LyricsResponse(
-          synced: synced != null && synced.isNotEmpty ? synced : null,
-          plain: cached.plain,
-          instrumental: false,
-          offsetMs: cached.offsetMs,
-          fromCache: true,
-        );
       }
     }
 

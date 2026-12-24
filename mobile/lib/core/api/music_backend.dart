@@ -15,7 +15,7 @@ abstract class MusicBackend {
   Future<({int tracksUpdated, int likesUpdated})> refreshArtists();
   Future<int> enqueueDownload(int dz);
   Future<List<DownloadJob>> fetchDownloadJobs();
-  Future<LyricsResponse> fetchLyrics(Song song);
+  Future<LyricsResponse> fetchLyrics(Song song, {bool fresh = false});
   Future<int> setLyricOffset(String key, int offsetMs);
   Future<DownloaderStatus> fetchDownloader();
   Future<DownloaderStatus> postDownloaderUpdate();

@@ -50,17 +50,26 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
       child: Transform.translate(
         offset: Offset(_dragX, 0),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           child: Row(
             children: [
-              SongArtwork(
-                url: track.coverUrl,
-                width: 44,
-                height: 44,
-                borderRadius: 11,
-                iconSize: 18,
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: c.primary.withValues(alpha: 0.55),
+                    width: 1.6,
+                  ),
+                ),
+                child: SongArtwork(
+                  url: track.coverUrl,
+                  width: 48,
+                  height: 48,
+                  borderRadius: 11.5,
+                  iconSize: 20,
+                ),
               ),
-              const SizedBox(width: 11),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,21 +78,22 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                     MarqueeText(
                       text: track.title,
                       style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
                         color: c.foreground,
                       ),
                     ),
-                    const SizedBox(height: 1),
+                    const SizedBox(height: 2),
                     if (player.resolving || player.buffering)
                       Row(
                         children: [
                           SizedBox(
-                            width: 11,
-                            height: 11,
+                            width: 12,
+                            height: 12,
                             child: CircularProgressIndicator(
-                              strokeWidth: 1.6,
-                              color: c.mutedForeground,
+                              strokeWidth: 2.0,
+                              color: c.primary,
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -95,7 +105,8 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
                                 color: c.mutedForeground,
                               ),
                             ),
@@ -106,17 +117,18 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                       MarqueeText(
                         text: track.artist,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
                           color: c.mutedForeground,
                         ),
                       ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               SizedBox(
-                width: 38,
-                height: 38,
+                width: 42,
+                height: 42,
                 child: FilledButton(
                   onPressed: ctrl.toggle,
                   style: FilledButton.styleFrom(
@@ -127,7 +139,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
                   ),
                   child: Icon(
                     player.playing ? LucideIcons.pause : LucideIcons.play,
-                    size: 17,
+                    size: 19,
                   ),
                 ),
               ),
