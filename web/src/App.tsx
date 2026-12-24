@@ -1181,7 +1181,7 @@ export default function App() {
       showToast(`Downloads paused (rate limited) — retry in ${secs}s`);
       return;
     }
-    setDl((prev) => ({ ...prev, [mapKey]: { state: "working", progress: 0, ...meta } }));
+    setDl((prev) => ({ ...prev, [mapKey]: { ...prev[mapKey], state: "working", progress: 0, ...meta } }));
     showToast("Downloading…");
     // wait for a slot (2 max) with ~2s spacing between starts
     let queuedShown = false;
@@ -1191,28 +1191,28 @@ export default function App() {
         if (gap <= 0) break;
         if (!queuedShown) {
           queuedShown = true;
-          setDl((prev) => ({ ...prev, [mapKey]: { state: "queued", progress: 0 } }));
+          setDl((prev) => ({ ...prev, [mapKey]: { ...prev[mapKey], state: "queued", progress: 0 } }));
         }
         await new Promise((r) => setTimeout(r, Math.min(gap, 500)));
         continue;
       }
       if (!queuedShown) {
         queuedShown = true;
-        setDl((prev) => ({ ...prev, [mapKey]: { state: "queued", progress: 0 } }));
+        setDl((prev) => ({ ...prev, [mapKey]: { ...prev[mapKey], state: "queued", progress: 0 } }));
       }
       await new Promise((r) => setTimeout(r, 500));
     }
     if (queuedShown) {
-      setDl((prev) => ({ ...prev, [mapKey]: { state: "working", progress: 0 } }));
+      setDl((prev) => ({ ...prev, [mapKey]: { ...prev[mapKey], state: "working", progress: 0 } }));
     }
     dlActive.current++;
     dlLastStart.current = Date.now();
     try {
       const jobId = await enqueueDownload(dz);
       await waitForDownload(jobId, dz, (progress) =>
-        setDl((prev) => ({ ...prev, [mapKey]: { state: "working", progress } }))
+        setDl((prev) => ({ ...prev, [mapKey]: { ...prev[mapKey], state: "working", progress } }))
       );
-      setDl((prev) => ({ ...prev, [mapKey]: { state: "done", progress: 100 } }));
+      setDl((prev) => ({ ...prev, [mapKey]: { ...prev[mapKey], state: "done", progress: 100 } }));
       markDownloaded(dz);
       showToast("Downloaded");
       await refreshLibrary();
@@ -1221,7 +1221,7 @@ export default function App() {
         // The server already has this track: a previous attempt finished
         // after this client gave up (timeout, closed tab). That is the
         // success this retry was asking for, not a failure.
-        setDl((prev) => ({ ...prev, [mapKey]: { state: "done", progress: 100 } }));
+        setDl((prev) => ({ ...prev, [mapKey]: { ...prev[mapKey], state: "done", progress: 100 } }));
         markDownloaded(dz);
         showToast("Downloaded");
         await refreshLibrary();
@@ -1236,7 +1236,7 @@ export default function App() {
       } else {
         showToast("Download failed");
       }
-      setDl((prev) => ({ ...prev, [mapKey]: { state: "error", progress: 0 } }));
+      setDl((prev) => ({ ...prev, [mapKey]: { ...prev[mapKey], state: "error", progress: 0 } }));
     } finally {
       dlActive.current = Math.max(0, dlActive.current - 1);
     }
