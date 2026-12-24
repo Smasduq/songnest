@@ -92,6 +92,20 @@ final themeModeProvider = NotifierProvider<ThemeModeController, ThemeMode>(
   ThemeModeController.new,
 );
 
+class AmoledModeController extends Notifier<bool> {
+  @override
+  bool build() => ref.watch(prefsStoreProvider).getAmoledMode();
+
+  Future<void> setEnabled(bool enabled) async {
+    state = enabled;
+    await ref.read(prefsStoreProvider).setAmoledMode(enabled);
+  }
+}
+
+final amoledModeProvider = NotifierProvider<AmoledModeController, bool>(
+  AmoledModeController.new,
+);
+
 class ThemePaletteController extends Notifier<SongnestPalette> {
   @override
   SongnestPalette build() => ref.watch(prefsStoreProvider).getPalette();

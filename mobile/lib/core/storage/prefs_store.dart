@@ -60,6 +60,7 @@ class PrefsStore {
   final SharedPreferences _prefs;
 
   static const _themeKey = 'songnest-theme';
+  static const _amoledModeKey = 'songnest-amoled-mode';
   static const _paletteKey = 'songnest-palette';
   static const _dynamicArtworkKey = 'songnest-dynamic-artwork';
   static const _playfulMotionKey = 'songnest-playful-motion';
@@ -93,6 +94,11 @@ class PrefsStore {
     };
     await _prefs.setString(_themeKey, value);
   }
+
+  bool getAmoledMode() => _prefs.getBool(_amoledModeKey) ?? false;
+
+  Future<void> setAmoledMode(bool enabled) =>
+      _prefs.setBool(_amoledModeKey, enabled);
 
   SongnestPalette getPalette() =>
       SongnestPalette.fromStorage(_prefs.getString(_paletteKey));

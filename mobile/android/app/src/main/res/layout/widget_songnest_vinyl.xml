@@ -71,6 +71,15 @@
             android:textSize="13sp"
             android:textStyle="bold" />
 
+        <ImageView
+            android:id="@+id/widget_title_bmp"
+            android:layout_width="match_parent"
+            android:layout_height="18dp"
+            android:layout_marginTop="8dp"
+            android:scaleType="fitCenter"
+            android:visibility="gone"
+            android:contentDescription="@null" />
+
         <TextView
             android:id="@+id/widget_artist"
             android:layout_width="match_parent"
@@ -82,6 +91,15 @@
             android:text="Tap to play"
             android:textColor="#CCB9A6BE"
             android:textSize="11sp" />
+
+        <ImageView
+            android:id="@+id/widget_artist_bmp"
+            android:layout_width="match_parent"
+            android:layout_height="14dp"
+            android:layout_marginTop="1dp"
+            android:scaleType="fitCenter"
+            android:visibility="gone"
+            android:contentDescription="@null" />
 
         <LinearLayout
             android:layout_width="match_parent"

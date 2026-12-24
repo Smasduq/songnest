@@ -11,9 +11,9 @@ enum HomeWidgetStyle {
   ),
   aurora(
     id: 'aurora',
-    label: 'Aurora Card',
+    label: 'Bento Deck',
     sizeLabel: '4×2',
-    subtitle: 'Dynamic cover-tinted gradient card with progress bar & like button',
+    subtitle: 'Split art & up-next card with wavy progress and 2×2 tactile controls',
     providerClass: 'com.songnest.app.widget.SongnestAuroraWidgetProvider',
   ),
   vinyl(
@@ -151,6 +151,89 @@ enum HomeWidgetAccentPreset {
   }
 }
 
+/// Typography style for home screen widgets (including Nothing-style dot-matrix & pixel fonts).
+enum HomeWidgetFontStyle {
+  modern(
+    id: 'modern',
+    label: 'Modern Sans',
+    subtitle: 'Clean geometric system typography',
+    fontFamily: null,
+  ),
+  nothingDots(
+    id: 'nothing_dots',
+    label: 'Nothing Dots',
+    subtitle: 'Dot-matrix display inspired by Nothing OS',
+    fontFamily: 'DotGothic16',
+  ),
+  retroPixel(
+    id: 'retro_pixel',
+    label: 'Retro Pixel',
+    subtitle: 'Crisp 8-bit arcade pixel typography',
+    fontFamily: 'Silkscreen',
+  ),
+  mono(
+    id: 'mono',
+    label: 'Tech Mono',
+    subtitle: 'Precision studio monospace',
+    fontFamily: 'monospace',
+  );
+
+  const HomeWidgetFontStyle({
+    required this.id,
+    required this.label,
+    required this.subtitle,
+    required this.fontFamily,
+  });
+
+  final String id;
+  final String label;
+  final String subtitle;
+  final String? fontFamily;
+
+  static HomeWidgetFontStyle fromId(String? raw) {
+    for (final f in values) {
+      if (f.id == raw) return f;
+    }
+    return HomeWidgetFontStyle.modern;
+  }
+}
+
+/// Progress bar visual style for home screen widgets.
+enum HomeWidgetProgressStyle {
+  wavy(
+    id: 'wavy',
+    label: 'Wavy',
+    subtitle: 'Expressive Material squiggly wave',
+  ),
+  dotted(
+    id: 'dotted',
+    label: 'Nothing Dots',
+    subtitle: 'Segmented dot-matrix progress',
+  ),
+  pill(
+    id: 'pill',
+    label: 'Classic Pill',
+    subtitle: 'Smooth rounded progress bar',
+  );
+
+  const HomeWidgetProgressStyle({
+    required this.id,
+    required this.label,
+    required this.subtitle,
+  });
+
+  final String id;
+  final String label;
+  final String subtitle;
+
+  static HomeWidgetProgressStyle fromId(String? raw) {
+    for (final p in values) {
+      if (p.id == raw) return p;
+    }
+    return HomeWidgetProgressStyle.wavy;
+  }
+}
+
 /// Persisted customization settings shared across all placed Songnest widgets.
 @immutable
 class HomeWidgetConfig {
@@ -159,22 +242,30 @@ class HomeWidgetConfig {
     this.theme = HomeWidgetTheme.dynamicArt,
     this.cornerStyle = HomeWidgetCornerStyle.rounded,
     this.accentPreset = HomeWidgetAccentPreset.auto,
+    this.fontStyle = HomeWidgetFontStyle.modern,
+    this.progressStyle = HomeWidgetProgressStyle.wavy,
     this.opacity = 0.92,
     this.showArtwork = true,
     this.showArtist = true,
     this.showProgress = true,
     this.showLikeButton = true,
+    this.showUpNext = true,
+    this.showTimestamps = true,
   });
 
   final HomeWidgetStyle selectedStyle;
   final HomeWidgetTheme theme;
   final HomeWidgetCornerStyle cornerStyle;
   final HomeWidgetAccentPreset accentPreset;
+  final HomeWidgetFontStyle fontStyle;
+  final HomeWidgetProgressStyle progressStyle;
   final double opacity;
   final bool showArtwork;
   final bool showArtist;
   final bool showProgress;
   final bool showLikeButton;
+  final bool showUpNext;
+  final bool showTimestamps;
 
   static const HomeWidgetConfig defaults = HomeWidgetConfig();
 
@@ -183,22 +274,30 @@ class HomeWidgetConfig {
     HomeWidgetTheme? theme,
     HomeWidgetCornerStyle? cornerStyle,
     HomeWidgetAccentPreset? accentPreset,
+    HomeWidgetFontStyle? fontStyle,
+    HomeWidgetProgressStyle? progressStyle,
     double? opacity,
     bool? showArtwork,
     bool? showArtist,
     bool? showProgress,
     bool? showLikeButton,
+    bool? showUpNext,
+    bool? showTimestamps,
   }) {
     return HomeWidgetConfig(
       selectedStyle: selectedStyle ?? this.selectedStyle,
       theme: theme ?? this.theme,
       cornerStyle: cornerStyle ?? this.cornerStyle,
       accentPreset: accentPreset ?? this.accentPreset,
+      fontStyle: fontStyle ?? this.fontStyle,
+      progressStyle: progressStyle ?? this.progressStyle,
       opacity: (opacity ?? this.opacity).clamp(0.35, 1.0),
       showArtwork: showArtwork ?? this.showArtwork,
       showArtist: showArtist ?? this.showArtist,
       showProgress: showProgress ?? this.showProgress,
       showLikeButton: showLikeButton ?? this.showLikeButton,
+      showUpNext: showUpNext ?? this.showUpNext,
+      showTimestamps: showTimestamps ?? this.showTimestamps,
     );
   }
 
@@ -209,11 +308,15 @@ class HomeWidgetConfig {
         'cornerRadiusDp': cornerStyle.radiusDp,
         'accentPreset': accentPreset.id,
         'accentColorArgb': accentPreset.color?.toARGB32(),
+        'fontStyle': fontStyle.id,
+        'progressStyle': progressStyle.id,
         'opacity': opacity,
         'showArtwork': showArtwork,
         'showArtist': showArtist,
         'showProgress': showProgress,
         'showLikeButton': showLikeButton,
+        'showUpNext': showUpNext,
+        'showTimestamps': showTimestamps,
       };
 
   factory HomeWidgetConfig.fromJson(Map<String, dynamic> json) {
@@ -225,6 +328,9 @@ class HomeWidgetConfig {
       cornerStyle: HomeWidgetCornerStyle.fromId(json['cornerStyle'] as String?),
       accentPreset:
           HomeWidgetAccentPreset.fromId(json['accentPreset'] as String?),
+      fontStyle: HomeWidgetFontStyle.fromId(json['fontStyle'] as String?),
+      progressStyle:
+          HomeWidgetProgressStyle.fromId(json['progressStyle'] as String?),
       opacity: parsedOpacity.clamp(0.35, 1.0),
       showArtwork: json['showArtwork'] is bool ? json['showArtwork'] as bool : true,
       showArtist: json['showArtist'] is bool ? json['showArtist'] as bool : true,
@@ -232,6 +338,11 @@ class HomeWidgetConfig {
           json['showProgress'] is bool ? json['showProgress'] as bool : true,
       showLikeButton: json['showLikeButton'] is bool
           ? json['showLikeButton'] as bool
+          : true,
+      showUpNext:
+          json['showUpNext'] is bool ? json['showUpNext'] as bool : true,
+      showTimestamps: json['showTimestamps'] is bool
+          ? json['showTimestamps'] as bool
           : true,
     );
   }
@@ -244,11 +355,15 @@ class HomeWidgetConfig {
           theme == other.theme &&
           cornerStyle == other.cornerStyle &&
           accentPreset == other.accentPreset &&
+          fontStyle == other.fontStyle &&
+          progressStyle == other.progressStyle &&
           (opacity - other.opacity).abs() < 0.001 &&
           showArtwork == other.showArtwork &&
           showArtist == other.showArtist &&
           showProgress == other.showProgress &&
-          showLikeButton == other.showLikeButton;
+          showLikeButton == other.showLikeButton &&
+          showUpNext == other.showUpNext &&
+          showTimestamps == other.showTimestamps;
 
   @override
   int get hashCode => Object.hash(
@@ -256,11 +371,15 @@ class HomeWidgetConfig {
         theme,
         cornerStyle,
         accentPreset,
+        fontStyle,
+        progressStyle,
         (opacity * 100).round(),
         showArtwork,
         showArtist,
         showProgress,
         showLikeButton,
+        showUpNext,
+        showTimestamps,
       );
 }
 
@@ -273,6 +392,7 @@ class HomeWidgetPlaybackSnapshot {
     this.artist = 'Tap to play music',
     this.album = '',
     this.coverUrl = '',
+    this.upNextCovers = const [],
     this.playing = false,
     this.liked = false,
     this.positionMs = 0,
@@ -286,6 +406,7 @@ class HomeWidgetPlaybackSnapshot {
   final String artist;
   final String album;
   final String coverUrl;
+  final List<String> upNextCovers;
   final bool playing;
   final bool liked;
   final int positionMs;
@@ -302,6 +423,7 @@ class HomeWidgetPlaybackSnapshot {
         'artist': artist,
         'album': album,
         'coverUrl': coverUrl,
+        'upNextCovers': upNextCovers,
         'playing': playing,
         'liked': liked,
         'positionMs': positionMs,

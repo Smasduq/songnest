@@ -3,6 +3,19 @@
 Songnest is a cross-platform music library and player built in Rust.
 Releases are cut from tags like `v0.2.0`.
 
+## v0.6.2 — 2026-12-24
+
+Redesigned Android home screen widgets, wavy progress bars, Nothing-style pixel fonts, and a true black AMOLED app theme.
+
+### Features
+
+- **Android (`mobile/`):** Redesign the 4×2 home screen widget into **Bento Deck** with an art-tinted deck card, faded Up Next queue covers, elapsed/total timestamps, and a 2×2 tactile control grid.
+- **Android (`mobile/`):** Add **Wavy** (Material-style squiggly), **Nothing Dots** (segmented), and **Classic Pill** progress bar styles, plus **Nothing Dots** (`DotGothic16`), **Retro Pixel** (`Silkscreen`), **Tech Mono**, and **Modern Sans** widget fonts configurable in both Widget Studio and Settings.
+- **Android (`mobile/`):** Add a **True Black AMOLED** theme mode (`#000000` background) in **Settings → THEMES**.
+
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.6.1...v0.6.2
+
+
 ## v0.6.1 — 2026-12-23
 
 Polishes the Android Spotify playlist import UX with live progress, artwork previews, filter chips, and haptic feedback.

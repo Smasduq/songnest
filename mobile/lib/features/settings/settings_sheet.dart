@@ -10,6 +10,8 @@ import '../../core/storage/prefs_store.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/playful_motion.dart';
 import '../player/player_controller.dart';
+import '../widgets/home_widget_controller.dart';
+import '../widgets/widget_models.dart';
 
 /// Songnest community invite (mirrors `web/src/components/settings-panel.tsx`).
 const String kWhatsappCommunityUrl =
@@ -114,10 +116,12 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final themeMode = ref.watch(themeModeProvider);
+    final amoledMode = ref.watch(amoledModeProvider);
     final palette = ref.watch(themePaletteProvider);
     final dynamicAccent = ref.watch(dynamicArtworkAccentProvider);
     final playfulMotion = ref.watch(playfulMotionProvider);
     final autoplayRadio = ref.watch(autoplayRadioProvider);
+    final widgetConfig = ref.watch(homeWidgetConfigProvider);
     final backendMode = ref.watch(backendModeProvider);
     final topPad = MediaQuery.paddingOf(context).top;
     final bottomPad = MediaQuery.paddingOf(context).bottom;
@@ -193,17 +197,34 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                         label: 'Light',
                         icon: LucideIcons.sun,
                         selected: themeMode == ThemeMode.light,
-                        onTap: () => ref
-                            .read(themeModeProvider.notifier)
-                            .setThemeMode(ThemeMode.light),
+                        onTap: () {
+                          ref.read(amoledModeProvider.notifier).setEnabled(false);
+                          ref
+                              .read(themeModeProvider.notifier)
+                              .setThemeMode(ThemeMode.light);
+                        },
                       ),
                       _ThemeOption(
                         label: 'Dark',
                         icon: LucideIcons.moon,
-                        selected: themeMode == ThemeMode.dark,
-                        onTap: () => ref
-                            .read(themeModeProvider.notifier)
-                            .setThemeMode(ThemeMode.dark),
+                        selected: themeMode == ThemeMode.dark && !amoledMode,
+                        onTap: () {
+                          ref.read(amoledModeProvider.notifier).setEnabled(false);
+                          ref
+                              .read(themeModeProvider.notifier)
+                              .setThemeMode(ThemeMode.dark);
+                        },
+                      ),
+                      _ThemeOption(
+                        label: 'AMOLED',
+                        icon: LucideIcons.eclipse,
+                        selected: themeMode == ThemeMode.dark && amoledMode,
+                        onTap: () {
+                          ref.read(amoledModeProvider.notifier).setEnabled(true);
+                          ref
+                              .read(themeModeProvider.notifier)
+                              .setThemeMode(ThemeMode.dark);
+                        },
                       ),
                       _ThemeOption(
                         label: 'System',
@@ -417,7 +438,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Customize theme, opacity & pin to your home screen',
+                                  'Bento Deck, wavy progress, pixel fonts & pinning',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: c.mutedForeground,
@@ -433,6 +454,80 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                           ),
                         ],
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: c.subtleFill,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              LucideIcons.type,
+                              size: 13,
+                              color: c.mutedForeground,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'WIDGET FONT',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 1.8,
+                                color: c.mutedForeground,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final f in HomeWidgetFontStyle.values)
+                              GestureDetector(
+                                onTap: () => ref
+                                    .read(homeWidgetConfigProvider.notifier)
+                                    .setFontStyle(f),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 160),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: widgetConfig.fontStyle == f
+                                        ? c.primary
+                                        : c.card.withValues(alpha: 0.6),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: widgetConfig.fontStyle == f
+                                          ? c.primary
+                                          : c.border.withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    f.label,
+                                    style: TextStyle(
+                                      fontFamily: f.fontFamily,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: widgetConfig.fontStyle == f
+                                          ? c.primaryForeground
+                                          : c.mutedForeground,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 10),
