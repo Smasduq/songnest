@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import '../models/music_models.dart';
 
 const String kLrclibBase = 'https://lrclib.net';
-const String kLrclibUserAgent = 'Songnest v0.4.3 (songnest.smasduq.xyz)';
+const String kLrclibUserAgent = 'Songnest v0.6.1 (songnest.smasduq.xyz)';
 
 const List<String> _kVersionBits = [
   'remaster',
@@ -29,9 +29,12 @@ const List<String> _kVersionBits = [
   'official video',
   'lyric video',
   'visualizer',
+  'explicit',
+  'clean',
 ];
 
-/// Exact Dart port of `normalize_title` from `crates/core/src/lyrics.rs`.
+/// Strips `(feat. ...)`, `[Radio Edit]`, `- Remastered 2011`, etc. for clean
+/// LRCLIB matching (Dart port + enhancements over `crates/core/src/lyrics.rs`).
 String normalizeLyricTitle(String raw) {
   var s = raw.trim();
 
@@ -64,6 +67,12 @@ String normalizeLyricTitle(String raw) {
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
+
+  // Strip bare trailing "feat. ..." / "ft. ..."
+  s = s.replaceAll(
+    RegExp(r'\s+(feat\.?|ft\.?|featuring)\s+.*$', caseSensitive: false),
+    '',
+  );
 
   // Trailing " - <version>" suffixes
   while (true) {
@@ -100,6 +109,117 @@ String normalizeLyricTitle(String raw) {
   }
 
   return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+/// Extracts the primary artist from multi-artist credits like
+/// `"The Weeknd, Playboi Carti"` or `"Burna Boy & Ed Sheeran"`.
+String primaryArtistOf(String artist) {
+  final clean = artist.trim();
+  if (clean.isEmpty) return '';
+  final split = clean.split(
+    RegExp(r'\s*(?:,|;|&|feat\.?|ft\.?|featuring|\bx\b)\s*', caseSensitive: false),
+  );
+  return split.first.trim();
+}
+
+Set<String> _lyricTokens(String s) {
+  return s
+      .toLowerCase()
+      .replaceAll(RegExp(r"['’]"), '')
+      .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .toSet();
+}
+
+double _tokenOverlap(Set<String> want, Set<String> cand) {
+  if (want.isEmpty || cand.isEmpty) return 0.0;
+  final hits = want.where(cand.contains).length;
+  return hits / want.length;
+}
+
+/// Scores an LRCLIB search candidate against the requested track, strongly
+/// preferring accurate title + artist + synced lyrics while tolerating modest
+/// YouTube/radio-edit duration differences (up to ~35s).
+double scoreLrclibCandidate({
+  required Map<String, dynamic> candidate,
+  required String wantedTitle,
+  required String wantedArtist,
+  required int durationSecs,
+}) {
+  final isInst = candidate['instrumental'] == true;
+  final synced = (candidate['syncedLyrics'] as String?)?.trim() ?? '';
+  final plain = (candidate['plainLyrics'] as String?)?.trim() ?? '';
+  final hasSynced = synced.isNotEmpty;
+  final hasPlain = plain.isNotEmpty;
+  if (!isInst && !hasSynced && !hasPlain) return -999;
+
+  final candTitleRaw = (candidate['trackName'] ?? candidate['name'] ?? '')
+      .toString()
+      .trim();
+  final candArtistRaw = (candidate['artistName'] ?? '').toString().trim();
+
+  final wantTitleNorm = normalizeLyricTitle(wantedTitle);
+  final candTitleNorm = normalizeLyricTitle(candTitleRaw);
+
+  final wantTitleToks = _lyricTokens(wantTitleNorm);
+  final candTitleToks = _lyricTokens(candTitleNorm);
+  final titleOverlap = _tokenOverlap(wantTitleToks, candTitleToks);
+  final reverseTitleOverlap = _tokenOverlap(candTitleToks, wantTitleToks);
+  final titleScore = (titleOverlap * 42.0) + (reverseTitleOverlap * 12.0);
+
+  // Require meaningful title similarity
+  if (titleOverlap < 0.5 &&
+      !candTitleNorm.toLowerCase().contains(wantTitleNorm.toLowerCase()) &&
+      !wantTitleNorm.toLowerCase().contains(candTitleNorm.toLowerCase())) {
+    return -999;
+  }
+
+  final wantAllArtistToks = _lyricTokens(wantedArtist);
+  final wantPrimaryToks = _lyricTokens(primaryArtistOf(wantedArtist));
+  final candArtistToks = _lyricTokens(candArtistRaw);
+  final artistOverlap = [
+    _tokenOverlap(wantPrimaryToks, candArtistToks),
+    _tokenOverlap(wantAllArtistToks, candArtistToks),
+    _tokenOverlap(candArtistToks, wantAllArtistToks),
+  ].reduce((a, b) => a > b ? a : b);
+
+  // Reject clear artist mismatch when artist is known
+  if (wantPrimaryToks.isNotEmpty && artistOverlap < 0.34) {
+    return -999;
+  }
+
+  var score = titleScore + (artistOverlap * 36.0);
+
+  // Exact normalized title bonus
+  if (wantTitleNorm.toLowerCase() == candTitleNorm.toLowerCase()) {
+    score += 12.0;
+  }
+
+  // Duration closeness (gentle tolerance for YouTube audio / radio edits)
+  final d = (candidate['duration'] as num?)?.toDouble() ?? -1.0;
+  if (durationSecs > 0 && d > 0) {
+    final diff = (d - durationSecs).abs();
+    if (diff > 45) return -999;
+    if (diff <= 3.0) {
+      score += 24.0;
+    } else if (diff <= 8.0) {
+      score += 16.0;
+    } else if (diff <= 18.0) {
+      score += 6.0;
+    } else {
+      score -= (diff - 18.0) * 0.6;
+    }
+  }
+
+  // Strongly prefer time-synced LRC over plain lyrics
+  if (hasSynced) {
+    score += 26.0;
+  } else if (hasPlain) {
+    score += 4.0;
+  }
+
+  return score;
 }
 
 /// Exact Dart port of `parse_lrc` from `crates/core/src/lyrics.rs`.
@@ -195,8 +315,27 @@ class LrclibRawResult {
   final bool instrumental;
 }
 
-/// Fetches raw LRC/plain lyrics from LRCLIB (exact `/api/get` then `/api/search`
-/// duration-closest fallback within ~2s), mirroring `crates/core/src/lyrics.rs`.
+LrclibRawResult? _resultFromMap(Map<String, dynamic> m) {
+  final isInst = m['instrumental'] == true;
+  final synced = (m['syncedLyrics'] as String?)?.trim();
+  final plain = (m['plainLyrics'] as String?)?.trim();
+  final hasSynced = synced != null && synced.isNotEmpty;
+  final hasPlain = plain != null && plain.isNotEmpty;
+  if (isInst) return const LrclibRawResult(instrumental: true);
+  if (!hasSynced && !hasPlain) return null;
+  return LrclibRawResult(
+    syncedRaw: hasSynced ? synced : null,
+    plainRaw: hasPlain ? plain : null,
+    instrumental: false,
+  );
+}
+
+/// Smart multi-stage LRCLIB lyrics fetcher:
+/// 1. Exact `/api/get` (with primary artist + normalized title)
+/// 2. Structured `/api/search?track_name=...&artist_name=...`
+/// 3. Broad `/api/search?q=<primaryArtist> <cleanTitle>` & title-only fallback
+/// Scores all candidates by title + artist + duration proximity and strongly
+/// prefers time-synced LRC over plain lyrics.
 Future<LrclibRawResult> fetchLrclibRaw({
   required String artist,
   required String title,
@@ -207,87 +346,136 @@ Future<LrclibRawResult> fetchLrclibRaw({
   final client = (clientFactory ?? http.Client.new)();
   try {
     final track = normalizeLyricTitle(title);
+    final primaryArtist = primaryArtistOf(artist);
     final headers = {'User-Agent': kLrclibUserAgent};
+    var sawNetworkSuccess = false;
 
-    // 1. Exact lookup
-    final getUri = Uri.parse('$kLrclibBase/api/get').replace(
-      queryParameters: {
-        'artist_name': artist,
-        'track_name': track,
-        'album_name': album,
-        if (durationSecs > 0) 'duration': '$durationSecs',
-      },
-    );
-    final res = await client
-        .get(getUri, headers: headers)
-        .timeout(const Duration(seconds: 10));
-
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      final got = jsonDecode(res.body) as Map<String, dynamic>;
-      if (got['instrumental'] == true) {
-        return const LrclibRawResult(instrumental: true);
-      }
-      final synced = (got['syncedLyrics'] as String?)?.trim();
-      final plain = (got['plainLyrics'] as String?)?.trim();
-      if ((synced == null || synced.isEmpty) &&
-          (plain == null || plain.isEmpty)) {
-        throw LrclibFetchError.notFound;
-      }
-      return LrclibRawResult(
-        syncedRaw: synced != null && synced.isNotEmpty ? synced : null,
-        plainRaw: plain != null && plain.isNotEmpty ? plain : null,
-        instrumental: false,
+    // 1. Exact lookup (skip only if both artist & track are empty)
+    if (primaryArtist.isNotEmpty && track.isNotEmpty) {
+      final getUri = Uri.parse('$kLrclibBase/api/get').replace(
+        queryParameters: {
+          'artist_name': primaryArtist,
+          'track_name': track,
+          if (album.trim().isNotEmpty) 'album_name': album.trim(),
+          if (durationSecs > 0) 'duration': '$durationSecs',
+        },
       );
-    }
-
-    if (res.statusCode != 404) {
-      throw LrclibFetchError.unavailable;
-    }
-
-    // 2. Fallback search, picking duration-closest hit (tolerance <= 2.5s if duration known)
-    final searchUri = Uri.parse('$kLrclibBase/api/search').replace(
-      queryParameters: {'q': '$artist $track'},
-    );
-    final searchRes = await client
-        .get(searchUri, headers: headers)
-        .timeout(const Duration(seconds: 10));
-    if (searchRes.statusCode < 200 || searchRes.statusCode >= 300) {
-      throw LrclibFetchError.unavailable;
-    }
-    final hits = (jsonDecode(searchRes.body) as List<dynamic>)
-        .whereType<Map<String, dynamic>>()
-        .toList();
-
-    LrclibRawResult? best;
-    double bestDiff = double.infinity;
-
-    for (final h in hits) {
-      final d = (h['duration'] as num?)?.toDouble() ?? -1.0;
-      final diff = durationSecs > 0 && d >= 0
-          ? (d - durationSecs).abs()
-          : 0.0;
-      if (durationSecs > 0 && (d < 0 || diff > 2.5)) continue;
-
-      final isInst = h['instrumental'] == true;
-      final synced = (h['syncedLyrics'] as String?)?.trim();
-      final plain = (h['plainLyrics'] as String?)?.trim();
-      final hasSynced = synced != null && synced.isNotEmpty;
-      final hasPlain = plain != null && plain.isNotEmpty;
-      if (!isInst && !hasSynced && !hasPlain) continue;
-
-      // Prefer synced over plain at similar duration
-      final penalty = hasSynced ? 0.0 : 0.4;
-      if (diff + penalty < bestDiff) {
-        bestDiff = diff + penalty;
-        best = LrclibRawResult(
-          syncedRaw: hasSynced ? synced : null,
-          plainRaw: hasPlain ? plain : null,
-          instrumental: isInst,
-        );
+      try {
+        final res = await client
+            .get(getUri, headers: headers)
+            .timeout(const Duration(seconds: 10));
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          sawNetworkSuccess = true;
+          final got = jsonDecode(res.body) as Map<String, dynamic>;
+          final parsed = _resultFromMap(got);
+          // If exact hit has synced lyrics or is instrumental, return immediately!
+          // If it only has plain lyrics, still check search below for a synced version.
+          if (parsed != null &&
+              (parsed.instrumental || parsed.syncedRaw != null)) {
+            return parsed;
+          }
+        } else if (res.statusCode == 404) {
+          sawNetworkSuccess = true;
+        }
+      } catch (_) {
+        // Continue to search stages.
       }
     }
 
-    if (best != null) return best;
+    // 2. Collect candidates from structured search + broad query search
+    final searchUris = <Uri>[
+      if (track.isNotEmpty && primaryArtist.isNotEmpty)
+        Uri.parse('$kLrclibBase/api/search').replace(
+          queryParameters: {
+            'track_name': track,
+            'artist_name': primaryArtist,
+          },
+        ),
+      if (track.isNotEmpty)
+        Uri.parse('$kLrclibBase/api/search').replace(
+          queryParameters: {
+            'q': primaryArtist.isNotEmpty ? '$primaryArtist $track' : track,
+          },
+        ),
+    ];
+
+    final candidates = <Map<String, dynamic>>[];
+    final seenIds = <Object>{};
+
+    Future<void> runSearchUri(Uri uri) async {
+      final res = await client
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        sawNetworkSuccess = true;
+        final decoded = jsonDecode(res.body);
+        if (decoded is List) {
+          for (final item in decoded.whereType<Map<String, dynamic>>()) {
+            final key = item['id'] ??
+                '${item['artistName']}|${item['trackName']}|${item['duration']}';
+            if (seenIds.add(key)) candidates.add(item);
+          }
+        }
+      }
+    }
+
+    for (final uri in searchUris) {
+      try {
+        await runSearchUri(uri);
+        // If structured search already gave a great synced candidate, stop early!
+        final hasGreatSynced = candidates.any((c) {
+          final hasSynced =
+              ((c['syncedLyrics'] as String?)?.trim().isNotEmpty ?? false);
+          return hasSynced &&
+              scoreLrclibCandidate(
+                    candidate: c,
+                    wantedTitle: track,
+                    wantedArtist: artist,
+                    durationSecs: durationSecs,
+                  ) >=
+                  85.0;
+        });
+        if (hasGreatSynced) break;
+      } catch (_) {
+        // Try next query.
+      }
+    }
+
+    // 3. Final fallback: title-only search filtered strictly by artist tokens
+    if (candidates.isEmpty && track.isNotEmpty && primaryArtist.isNotEmpty) {
+      try {
+        await runSearchUri(
+          Uri.parse('$kLrclibBase/api/search').replace(
+            queryParameters: {'q': track},
+          ),
+        );
+      } catch (_) {}
+    }
+
+    if (!sawNetworkSuccess) {
+      throw LrclibFetchError.unavailable;
+    }
+
+    Map<String, dynamic>? bestMap;
+    var bestScore = 45.0; // Minimum confidence threshold
+    for (final cand in candidates) {
+      final s = scoreLrclibCandidate(
+        candidate: cand,
+        wantedTitle: track,
+        wantedArtist: artist,
+        durationSecs: durationSecs,
+      );
+      if (s > bestScore) {
+        bestScore = s;
+        bestMap = cand;
+      }
+    }
+
+    if (bestMap != null) {
+      final parsed = _resultFromMap(bestMap);
+      if (parsed != null) return parsed;
+    }
+
     throw LrclibFetchError.notFound;
   } on LrclibFetchError {
     rethrow;

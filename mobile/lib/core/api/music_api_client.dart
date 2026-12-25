@@ -373,7 +373,7 @@ class MusicApiClient implements MusicBackend {
   }
 
   @override
-  Future<LyricsResponse> fetchLyrics(Song song) {
+  Future<LyricsResponse> fetchLyrics(Song song, {bool fresh = false}) {
     return _withClient((client) async {
       final params = <String, String>{
         'key': song.id,
@@ -381,6 +381,7 @@ class MusicApiClient implements MusicBackend {
         'title': song.title,
         'album': song.album,
         'duration': '${song.duration}',
+        if (fresh) 'fresh': '1',
       };
       final dz = song.deezerId ?? dzOf(song);
       if (dz != null) params['dz'] = '$dz';

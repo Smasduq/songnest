@@ -367,6 +367,11 @@ class LocalMusicDatabase {
     );
   }
 
+  Future<void> deleteLyrics(String key) async {
+    final db = await database;
+    await db.delete('lyrics', where: 'key = ?', whereArgs: [key]);
+  }
+
   Future<int> setLyricOffset(String key, int offsetMs) async {
     final clamped = offsetMs.clamp(-5000, 5000);
     final db = await database;

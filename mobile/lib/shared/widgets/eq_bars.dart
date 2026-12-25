@@ -125,7 +125,7 @@ class _EqPainter extends CustomPainter {
       ..style = PaintingStyle.fill;
     const gap = 2.0;
     final totalGap = gap * (barCount - 1);
-    final barW = ((size.width - totalGap) / barCount).clamp(1.5, 4.0);
+    final barW = ((size.width - totalGap) / barCount).clamp(2.2, 4.8);
     final startX = (size.width - (barW * barCount + totalGap)) / 2;
 
     for (var i = 0; i < barCount; i++) {

@@ -49,7 +49,7 @@ class FullScreenLyricsScreen extends ConsumerWidget {
                     ImageFiltered(
                       imageFilter: ImageFilter.blur(sigmaX: 54, sigmaY: 54),
                       child: Opacity(
-                        opacity: 0.28,
+                        opacity: 0.44,
                         child: SongArtworkImage(
                           url: track.coverUrl,
                           fit: BoxFit.cover,
@@ -186,7 +186,7 @@ class FullScreenLyricsScreen extends ConsumerWidget {
                             ? (time.positionSeconds / durSecs).clamp(0.0, 1.0)
                             : 0,
                         durationSeconds: durSecs,
-                        barHeight: 5,
+                        barHeight: 7,
                         onSeek: playerCtrl.seekToRatio,
                       ),
                       const SizedBox(height: 6),

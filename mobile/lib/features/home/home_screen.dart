@@ -225,17 +225,18 @@ class HomeScreen extends ConsumerWidget {
                       Text(
                         _greeting(),
                         style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.6,
+                          fontSize: 27,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.7,
                           color: c.foreground,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 3),
                       Text(
                         'Pick a vibe or jump straight into your playlists',
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
                           color: c.mutedForeground,
                         ),
                       ),
@@ -250,26 +251,32 @@ class HomeScreen extends ConsumerWidget {
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
+                      horizontal: 14,
+                      vertical: 9,
                     ),
                     decoration: BoxDecoration(
-                      color: c.primary.withValues(alpha: 0.15),
+                      gradient: LinearGradient(
+                        colors: [
+                          c.primary.withValues(alpha: 0.24),
+                          c.accent.withValues(alpha: 0.16),
+                        ],
+                      ),
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(
-                        color: c.primary.withValues(alpha: 0.35),
+                        color: c.primary.withValues(alpha: 0.65),
+                        width: 1.7,
                       ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(LucideIcons.plus, size: 14, color: c.primary),
-                        const SizedBox(width: 4),
+                        Icon(LucideIcons.plus, size: 15, color: c.primary),
+                        const SizedBox(width: 5),
                         Text(
                           'Playlist',
                           style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
                             color: c.primary,
                           ),
                         ),
@@ -296,11 +303,11 @@ class HomeScreen extends ConsumerWidget {
 
           // Genre / Mood filter chips
           SizedBox(
-            height: 38,
+            height: 42,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: kHomeGenres.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              separatorBuilder: (_, _) => const SizedBox(width: 9),
               itemBuilder: (context, idx) {
                 final genre = kHomeGenres[idx];
                 final selected = discovery.selectedGenre.id == genre.id;
@@ -310,25 +317,31 @@ class HomeScreen extends ConsumerWidget {
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 15,
-                      vertical: 8,
+                      horizontal: 16,
+                      vertical: 9,
                     ),
                     decoration: BoxDecoration(
-                      color: selected ? c.primary : c.card,
+                      gradient: selected
+                          ? LinearGradient(
+                              colors: [c.primary, c.accent],
+                            )
+                          : null,
+                      color: selected ? null : c.card,
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(
                         color: selected
                             ? c.primary
-                            : c.border.withValues(alpha: 0.55),
+                            : c.border.withValues(alpha: 0.8),
+                        width: 1.7,
                       ),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       genre.label,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 13.5,
                         fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
+                            selected ? FontWeight.w800 : FontWeight.w600,
                         color: selected ? c.primaryForeground : c.foreground,
                       ),
                     ),
@@ -758,16 +771,33 @@ class _QuickTile extends StatelessWidget {
       haptic: true,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(6),
+        padding: const EdgeInsets.all(7),
         decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: c.border.withValues(alpha: 0.45)),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              c.card,
+              c.muted.withValues(alpha: 0.45),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: c.border.withValues(alpha: 0.78),
+            width: 1.6,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
         ),
         child: Row(
           children: [
             leading,
-            const SizedBox(width: 9),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -778,8 +808,8 @@ class _QuickTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
                       color: c.foreground,
                     ),
                   ),
@@ -788,7 +818,8 @@ class _QuickTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
                       color: c.mutedForeground,
                     ),
                   ),
@@ -826,9 +857,9 @@ class _SectionHeader extends StatelessWidget {
           Text(
             title,
             style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 2.2,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 2.0,
               color: c.mutedForeground,
             ),
           ),
@@ -838,8 +869,8 @@ class _SectionHeader extends StatelessWidget {
               child: Text(
                 actionLabel!,
                 style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
                   color: c.primary,
                 ),
               ),
@@ -848,8 +879,9 @@ class _SectionHeader extends StatelessWidget {
             Text(
               trailingText!,
               style: TextStyle(
-                fontSize: 11.5,
-                color: c.mutedForeground.withValues(alpha: 0.8),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: c.mutedForeground.withValues(alpha: 0.85),
               ),
             ),
         ],
