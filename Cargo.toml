@@ -4,6 +4,7 @@ members = ["crates/core", "crates/cli", "crates/extract", "crates/server", "crat
 exclude = ["web/src-tauri", "crates/android-ffi"]
 
 [workspace.package]
+version = "0.5.1"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Smasduq/songnest"
 description = "Songnest is a music library and player with a pluggable source system."

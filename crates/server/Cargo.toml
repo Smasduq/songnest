@@ -1,6 +1,6 @@
 [package]
 name = "songnest-server"
-version = "0.1.0"
+version.workspace = true
 license.workspace = true
 repository.workspace = true
 description.workspace = true
@@ -14,8 +14,8 @@ default = []
 songnestpy = ["songnest-extract/songnestpy"]
 
 [dependencies]
-songnest-core = { path = "../core", version = "0.1.0" }
-songnest-extract = { path = "../extract", version = "0.1.0" }
+songnest-core = { path = "../core", version = "0.5.1" }
+songnest-extract = { path = "../extract", version = "0.5.1" }
 tokio.workspace = true
 reqwest.workspace = true
 serde.workspace = true
