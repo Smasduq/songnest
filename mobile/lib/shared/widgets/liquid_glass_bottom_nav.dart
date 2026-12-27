@@ -459,21 +459,21 @@ class _RestingGlassPlatter extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
         gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
           colors: isDark
               ? [
-                  Colors.white.withValues(alpha: 0.17),
-                  Colors.white.withValues(alpha: 0.08),
+                  accent.withValues(alpha: 0.24),
+                  accent.withValues(alpha: 0.08),
                 ]
               : [
-                  Colors.white.withValues(alpha: 0.78),
-                  accent.withValues(alpha: 0.08),
+                  Colors.white.withValues(alpha: 0.82),
+                  accent.withValues(alpha: 0.16),
                 ],
         ),
         border: Border.all(
-          color: Colors.white.withValues(alpha: isDark ? 0.20 : 0.70),
-          width: 0.9,
+          color: accent.withValues(alpha: isDark ? 0.62 : 0.48),
+          width: 1.15,
         ),
       ),
     );
