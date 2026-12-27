@@ -72,7 +72,7 @@ Short summary of the release when useful.
 
 - Fix [specific issue and the behavior users now get] by @login in #124.
 
-**Full Changelog**: https://github.com/Icedmist/songnest/compare/<previous-tag>...<new-tag>
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/<previous-tag>...<new-tag>
 ```
 
 Omit empty categories. Include a PR reference when one exists; use Songnest's

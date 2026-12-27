@@ -53,7 +53,7 @@ Polishes the Android Spotify playlist import UX with live progress, artwork prev
 
 - **Android (`mobile/`):** Add determinate progress bar + live track status during Spotify matching and saving, auto-preview on paste, clear URL button, playlist cover art preview, `All / Matched / Unmatched` filter chips, track cover thumbnails, sticky Save bar, and haptic feedback.
 
-**Full Changelog**: https://github.com/Icedmist/songnest/compare/v0.6.0...v0.6.1
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.6.0...v0.6.1
 
 
 ## v0.6.0 — 2026-12-23
@@ -66,7 +66,7 @@ Adds Spotify playlist import across the Rust backend, Web/Desktop UI, and Flutte
 - **Web / Desktop (`web/`):** Add **Playlists** navigation, **Import from Spotify** flow (URL + CSV/Text tabs, match confidence preview, one-click Save, Like All, and Download All), and playlist detail playback.
 - **Android (`mobile/`):** Add on-device `SpotifyImporter` and `Import Spotify` bottom sheet on the Home screen, plus explicit `android:allowBackup="true"` to help preserve app data across updates.
 
-**Full Changelog**: https://github.com/Icedmist/songnest/compare/v0.5.1...v0.6.0
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.5.1...v0.6.0
 
 
 ## v0.5.1 — 2026-12-23
@@ -80,7 +80,7 @@ Fixes standalone Android audio streaming, offline song downloads, playback recov
 - Fix mobile audio engine and recovery bugs: forward matched `User-Agent` headers to `just_audio`, replace the silent `FakeAudioEngine` init fallback with `DirectJustAudioEngine`, stop awaiting `AudioPlayer.play()` completion inside `loadAndPlay()`, ignore `PlayerInterruptedException` on rapid track switches, and re-resolve a fresh verified stream URL in `PlayerController._recoverStream()`. by @Icedmist in #28
 - Fix "Invalid APK file" Android installation errors by enabling v1+v2+v3 APK signing with a release keystore, setting monotonic semver `versionCode`, targeting ARM ABIs (`arm64` / `armv7`) for smaller APKs, and verifying every release APK with `zipalign` and `apksigner` in CI. by @Icedmist in #26, #27
 
-**Full Changelog**: https://github.com/Icedmist/songnest/compare/v0.5.0...v0.5.1
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.5.0...v0.5.1
 
 
 ## v0.5.0 — 2026-12-23
@@ -119,7 +119,7 @@ First release of the native Flutter Android app with standalone on-device playba
   by a small Node script instead of a Unix-only `cp`. The release workflow
   also fails if the Windows installer is missing `bin/songnest.exe`. by @Smasduq
 
-**Full Changelog**: https://github.com/Icedmist/songnest/compare/v0.4.3...v0.5.0
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.4.3...v0.5.0
 
 
 ## v0.4.3 — 2026-11-10
