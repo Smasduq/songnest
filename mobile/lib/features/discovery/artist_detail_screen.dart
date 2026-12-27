@@ -7,6 +7,7 @@ import '../../core/api/music_backend.dart';
 import '../../core/models/music_models.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/playful_motion.dart';
 import '../../shared/widgets/skeleton_card.dart';
 import '../../shared/widgets/song_artwork.dart';
@@ -102,6 +103,12 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
     final dataCtrl = ref.read(musicDataProvider.notifier);
     final dlMap = ref.watch(downloadQueueProvider);
     final navCtrl = ref.read(navigationProvider.notifier);
+    final followedArtists = ref.watch(followedArtistsProvider);
+    final isFollowing = followedArtists.any(
+      (a) =>
+          (artist.id > 0 && a.id == artist.id) ||
+          a.name.toLowerCase() == artist.name.toLowerCase(),
+    );
 
     if (_error != null && _topTracks.isEmpty && !_loading) {
       return Padding(
@@ -122,36 +129,28 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
             expandedHeight: 290,
             backgroundColor: c.background,
             surfaceTintColor: Colors.transparent,
-            leading: IconButton(
-              onPressed: navCtrl.back,
-              tooltip: 'Back',
-              icon: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.arrow_back_rounded,
-                  size: 22,
-                  color: c.foreground,
+            leading: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Center(
+                child: LiquidGlassIconButton(
+                  onPressed: navCtrl.back,
+                  tooltip: 'Back',
+                  icon: Icons.arrow_back_rounded,
+                  iconSize: 21,
+                  iconColor: c.foreground,
                 ),
               ),
             ),
             actions: [
-              IconButton(
-                onPressed: navCtrl.openSettings,
-                tooltip: 'Settings',
-                icon: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.settings_rounded,
-                    size: 21,
-                    color: c.foreground,
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Center(
+                  child: LiquidGlassIconButton(
+                    onPressed: navCtrl.openSettings,
+                    tooltip: 'Settings',
+                    icon: Icons.settings_rounded,
+                    iconSize: 20,
+                    iconColor: c.foreground,
                   ),
                 ),
               ),
@@ -230,6 +229,40 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                         ),
                       ),
                     ),
+                    BouncyTap(
+                      haptic: true,
+                      onTap: () => ref
+                          .read(followedArtistsProvider.notifier)
+                          .toggleFollow(artist),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isFollowing
+                              ? c.primary.withValues(alpha: 0.18)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: isFollowing
+                                ? c.primary
+                                : c.foreground.withValues(alpha: 0.45),
+                            width: 1.4,
+                          ),
+                        ),
+                        child: Text(
+                          isFollowing ? 'Following' : 'Follow',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: isFollowing ? c.primary : c.foreground,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     BouncyTap(
                       haptic: true,
                       onTap: _topTracks.isEmpty

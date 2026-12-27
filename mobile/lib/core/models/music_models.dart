@@ -486,6 +486,22 @@ class ArtistSummary {
   final String pictureUrl;
   final int fans;
   final int albumCount;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'pictureUrl': pictureUrl,
+        'fans': fans,
+        'albumCount': albumCount,
+      };
+
+  static ArtistSummary fromJson(Map<String, dynamic> json) => ArtistSummary(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        name: (json['name'] as String?) ?? '',
+        pictureUrl: (json['pictureUrl'] as String?) ?? '',
+        fans: (json['fans'] as num?)?.toInt() ?? 0,
+        albumCount: (json['albumCount'] as num?)?.toInt() ?? 0,
+      );
 }
 
 /// Deezer album summary for search results and album detail screens.

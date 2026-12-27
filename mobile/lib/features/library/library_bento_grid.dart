@@ -28,6 +28,7 @@ class LibraryBentoItem {
     this.badge,
     this.accentColor,
     this.onQuickPlay,
+    this.isCircular = false,
   });
 
   final String id;
@@ -39,6 +40,7 @@ class LibraryBentoItem {
   final String? badge;
   final Color? accentColor;
   final VoidCallback? onQuickPlay;
+  final bool isCircular;
 }
 
 /// A packed row inside the 2-column Bento layout (guaranteed zero holes).
@@ -399,10 +401,12 @@ class _BentoHeroWideCard extends StatelessWidget {
             SizedBox(
               width: artSize,
               height: artSize,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: item.artwork,
-              ),
+              child: item.isCircular
+                  ? ClipOval(child: item.artwork)
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: item.artwork,
+                    ),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -490,31 +494,48 @@ class _BentoVerticalCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: item.artwork,
+            child: item.isCircular
+                ? Center(
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: c.primary.withValues(alpha: 0.45),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: ClipOval(child: item.artwork),
+                      ),
+                    ),
+                  )
+                : Stack(
+                    children: [
+                      Positioned.fill(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: item.artwork,
+                        ),
+                      ),
+                      Positioned(
+                        right: 6,
+                        bottom: 6,
+                        child: _CountPill(
+                          label: '${item.songCount}',
+                          accent: item.accentColor ?? c.primary,
+                          solidDark: true,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                Positioned(
-                  right: 6,
-                  bottom: 6,
-                  child: _CountPill(
-                    label: '${item.songCount}',
-                    accent: item.accentColor ?? c.primary,
-                    solidDark: true,
-                  ),
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: 8),
           Text(
             item.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            textAlign: item.isCircular ? TextAlign.center : TextAlign.start,
             style: TextStyle(
               fontSize: tall ? 14.5 : 13.5,
               fontWeight: FontWeight.w800,
@@ -527,6 +548,7 @@ class _BentoVerticalCard extends StatelessWidget {
             item.subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            textAlign: item.isCircular ? TextAlign.center : TextAlign.start,
             style: TextStyle(
               fontSize: 11.5,
               color: c.mutedForeground,
@@ -556,10 +578,12 @@ class _BentoCompactCard extends StatelessWidget {
           SizedBox(
             width: 58,
             height: 58,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: item.artwork,
-            ),
+            child: item.isCircular
+                ? ClipOval(child: item.artwork)
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: item.artwork,
+                  ),
           ),
           const SizedBox(width: 10),
           Expanded(
