@@ -85,6 +85,7 @@ class PrefsStore {
   static const _libraryFilterKey = 'songnest-library-filter-v1';
   static const _downloadsGroupKey = 'songnest-downloads-group-v1';
   static const _followedArtistsKey = 'songnest-followed-artists-v1';
+  static const _syncLikesCursorKey = 'songnest-sync-likes-cursor-v1';
 
   // --- Theme ---
 
@@ -369,6 +370,15 @@ class PrefsStore {
         _followedArtistsKey,
         jsonEncode(artists.map((a) => a.toJson()).toList()),
       );
+
+  // --- Cloud Sync Cursor ---
+
+  int getSyncLikesCursor() => _prefs.getInt(_syncLikesCursorKey) ?? 0;
+
+  Future<void> setSyncLikesCursor(int cursor) =>
+      _prefs.setInt(_syncLikesCursorKey, cursor);
+
+  Future<void> clearSyncLikesCursor() => _prefs.remove(_syncLikesCursorKey);
 
   static String _stripTrailingSlashes(String url) =>
       url.replaceAll(RegExp(r'/+$'), '');

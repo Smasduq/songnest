@@ -6,8 +6,10 @@ import '../../app/providers.dart';
 import '../../app/toast_controller.dart';
 import '../../core/api/music_api_client.dart';
 import '../../core/api/music_backend.dart';
+import '../../core/auth/auth_provider.dart';
 import '../../core/models/music_models.dart';
 import '../../core/storage/prefs_store.dart';
+import '../../core/sync/likes_sync_service.dart';
 import 'download_queue_controller.dart';
 
 class MusicDataState {
@@ -335,6 +337,11 @@ class MusicDataController extends Notifier<MusicDataState> {
       await refreshLikes();
     } catch (_) {
       // Offline: optimistic local state preserved.
+    }
+
+    // Queue cloud sync if authenticated.
+    if (ref.read(isAuthenticatedProvider)) {
+      unawaited(ref.read(likesSyncProvider.notifier).syncNow());
     }
   }
 

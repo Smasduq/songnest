@@ -23,7 +23,7 @@ class LocalMusicDatabase {
     }
     _db = await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE IF NOT EXISTS tracks (
@@ -55,7 +55,8 @@ class LocalMusicDatabase {
             artist TEXT NOT NULL,
             album TEXT NOT NULL DEFAULT '',
             cover TEXT NOT NULL DEFAULT '',
-            liked_at INTEGER NOT NULL
+            liked_at INTEGER NOT NULL,
+            synced_at INTEGER
           )
         ''');
         await db.execute('''
@@ -77,9 +78,20 @@ class LocalMusicDatabase {
         if (oldVersion < 3) {
           await _migrateToV3(db);
         }
+        if (oldVersion < 4) {
+          await _migrateToV4(db);
+        }
       },
     );
     return _db!;
+  }
+
+  Future<void> _migrateToV4(Database db) async {
+    try {
+      await db.execute(
+        "ALTER TABLE liked ADD COLUMN synced_at INTEGER",
+      );
+    } catch (_) {}
   }
 
   Future<void> _migrateToV3(Database db) async {
@@ -320,6 +332,7 @@ class LocalMusicDatabase {
         'album': album,
         'cover': cover,
         'liked_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        'synced_at': null,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
@@ -328,6 +341,84 @@ class LocalMusicDatabase {
   Future<void> deleteLike(String key) async {
     final db = await database;
     await db.delete('liked', where: 'key = ?', whereArgs: [key]);
+  }
+
+  // --- Sync Helpers ---
+
+  Future<List<Map<String, Object?>>> getUnsyncedLikes() async {
+    final db = await database;
+    return db.query(
+      'liked',
+      where: 'synced_at IS NULL OR synced_at = -1',
+    );
+  }
+
+  Future<void> markLikeSynced(String key) async {
+    final db = await database;
+    await db.update(
+      'liked',
+      {'synced_at': DateTime.now().millisecondsSinceEpoch ~/ 1000},
+      where: 'key = ?',
+      whereArgs: [key],
+    );
+  }
+
+  Future<void> markLikeDeletedForSync(String key, {
+    required String title,
+    required String artist,
+    required String album,
+    required String cover,
+  }) async {
+    final db = await database;
+    await db.insert(
+      'liked',
+      {
+        'key': key,
+        'title': title,
+        'artist': artist,
+        'album': album,
+        'cover': cover,
+        'liked_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        'synced_at': -1,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> upsertLikeFromSync({
+    required String key,
+    required String title,
+    required String artist,
+    required String album,
+    required String cover,
+    required bool liked,
+    required String updatedAt,
+  }) async {
+    final db = await database;
+    int epoch;
+    try {
+      epoch = DateTime.parse(updatedAt).millisecondsSinceEpoch ~/ 1000;
+    } catch (_) {
+      epoch = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    }
+
+    if (liked) {
+      await db.insert(
+        'liked',
+        {
+          'key': key,
+          'title': title,
+          'artist': artist,
+          'album': album,
+          'cover': cover,
+          'liked_at': epoch,
+          'synced_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } else {
+      await db.delete('liked', where: 'key = ?', whereArgs: [key]);
+    }
   }
 
   // --- Lyrics ---
