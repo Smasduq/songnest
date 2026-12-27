@@ -222,7 +222,7 @@ class LiquidGlassConfig {
   const LiquidGlassConfig({
     this.style = SongnestSurfaceStyle.liquidGlass,
     this.clarity = LiquidGlassClarity.clear,
-    this.refraction = 0.72,
+    this.refraction = 1.0,
     this.gpuRefraction = true,
     this.slidingNavBar = true,
   });
@@ -235,7 +235,7 @@ class LiquidGlassConfig {
   final SongnestSurfaceStyle style;
   final LiquidGlassClarity clarity;
 
-  /// Refraction & specular intensity in `0.0..1.0`.
+  /// Optical refraction index & lens strength in `0.0..1.5` (default `1.0`).
   final double refraction;
 
   /// Whether to use the precompiled Impeller fragment shader for live backdrop
@@ -258,7 +258,7 @@ class LiquidGlassConfig {
     return LiquidGlassConfig(
       style: style ?? this.style,
       clarity: clarity ?? this.clarity,
-      refraction: (refraction ?? this.refraction).clamp(0.0, 1.0),
+      refraction: (refraction ?? this.refraction).clamp(0.0, 1.5),
       gpuRefraction: gpuRefraction ?? this.gpuRefraction,
       slidingNavBar: slidingNavBar ?? this.slidingNavBar,
     );
@@ -275,7 +275,7 @@ class LiquidGlassConfig {
   static LiquidGlassConfig fromJson(Map<String, dynamic> json) {
     final rawRef = json['refraction'];
     final refraction = rawRef is num && rawRef.isFinite
-        ? rawRef.toDouble().clamp(0.0, 1.0)
+        ? rawRef.toDouble().clamp(0.0, 1.5)
         : defaults.refraction;
     return LiquidGlassConfig(
       style: SongnestSurfaceStyle.fromStorage(json['style'] as String?),

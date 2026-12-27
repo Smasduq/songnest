@@ -70,24 +70,24 @@ void main() {
   if (d > 1.0) {
     fragColor = texture(uTexture, baseUv);
   } else {
-    // Bevel width scales with the shape's minor axis & corner radius.
+    // Broad optical glass bevel that visibly bends backdrop light around the rim.
     float minDim = min(halfSize.x, halfSize.y);
-    float bevel = clamp(min(minDim * 0.52, max(radius * 0.65, 16.0)), 6.0, 44.0);
+    float bevel = clamp(min(minDim * 0.76, max(radius * 0.85, 22.0)), 8.0, 58.0);
 
-    // 0.0 in the flat optical center -> 1.0 right at the glass meniscus edge.
+    // 0.0 in the flat optical center -> 1.0 right at the curved meniscus edge.
     float edgeT = clamp(1.0 + d / bevel, 0.0, 1.0);
     float slope = edgeT * edgeT * (3.0 - 2.0 * edgeT);
-    float rimCurve = slope * slope;
+    float rimCurve = pow(slope, 1.65);
 
     vec2 normal = sdRoundedBoxNormal(p, halfSize, radius);
 
-    // Subtle convex lens magnification in the center + optical rim refraction.
-    vec2 centerPull = -p * (uMagnify * 0.14) * (1.0 - 0.5 * slope);
-    float displacePx = uRefraction * bevel * 0.62 * rimCurve;
+    // Convex glass dome magnification + pronounced Snell meniscus edge bend.
+    vec2 centerPull = -p * (uMagnify * 0.36) * (1.0 - 0.30 * slope);
+    float displacePx = uRefraction * bevel * 1.48 * rimCurve;
     vec2 refractedCoord = fragCoord + centerPull - normal * displacePx;
 
-    // Chromatic dispersion along the curved bevel (3-tap RGB split — very fast).
-    float chromaPx = uChromatic * 2.6 * rimCurve;
+    // Prismatic RGB chromatic dispersion along the curved bevel (3-tap fast RGB split).
+    float chromaPx = uChromatic * 6.8 * rimCurve;
     vec2 uvR = clamp((refractedCoord + normal * chromaPx) / safeSize, vec2(0.001), vec2(0.999));
     vec2 uvG = clamp(refractedCoord / safeSize, vec2(0.001), vec2(0.999));
     vec2 uvB = clamp((refractedCoord - normal * chromaPx) / safeSize, vec2(0.001), vec2(0.999));
@@ -98,25 +98,25 @@ void main() {
     float b = texture(uTexture, uvB).b;
     vec3 refracted = vec3(r, g, b);
 
-    // Crystal-clear glass tint (keeps underlying artwork crisp, never muddy).
+    // Crystal-clear glass tint (keeps refracted icons & artwork razor-sharp).
     vec3 glassColor = mix(refracted, uTint.rgb, clamp(uTint.a, 0.0, 0.85));
 
     // Two-light Apple Liquid Glass specular rim (opposing diagonal light arcs).
     vec2 lightDir = normalize(vec2(-0.62, -0.78));
     float ndl = dot(normal, lightDir);
-    float primaryArc = pow(max(ndl, 0.0), 3.0);
-    float bounceArc = pow(max(-ndl, 0.0), 4.0) * 0.62;
+    float primaryArc = pow(max(ndl, 0.0), 2.6);
+    float bounceArc = pow(max(-ndl, 0.0), 3.4) * 0.68;
 
-    float rimBand = smoothstep(0.62, 0.99, edgeT);
-    float sideGlow = smoothstep(0.35, 0.98, edgeT) * 0.16;
+    float rimBand = smoothstep(0.56, 0.99, edgeT);
+    float sideGlow = smoothstep(0.30, 0.98, edgeT) * 0.18;
 
     // Subtle top Fresnel sheen across upper half of the glass capsule.
-    float topSheen = smoothstep(0.15, -0.95, p.y / max(halfSize.y, 1.0)) *
-                     (uIsDark > 0.5 ? 0.07 : 0.14);
+    float topSheen = smoothstep(0.18, -0.95, p.y / max(halfSize.y, 1.0)) *
+                     (uIsDark > 0.5 ? 0.08 : 0.16);
 
-    float specStrength = uSpecular * (uIsDark > 0.5 ? 0.46 : 0.62);
+    float specStrength = uSpecular * (uIsDark > 0.5 ? 0.54 : 0.68);
     vec3 specColor = vec3(1.0);
-    glassColor += specColor * (rimBand * (primaryArc + bounceArc) * specStrength + sideGlow * uSpecular * 0.22 + topSheen);
+    glassColor += specColor * (rimBand * (primaryArc + bounceArc) * specStrength + sideGlow * uSpecular * 0.24 + topSheen);
 
     // Premultiplied alpha output required by Flutter shaders.
     fragColor = vec4(clamp(glassColor, 0.0, 1.0), 1.0);

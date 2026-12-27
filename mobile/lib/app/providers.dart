@@ -229,6 +229,7 @@ final liquidGlassConfigProvider =
 enum LibraryFilter {
   all('all'),
   playlists('playlists'),
+  artists('artists'),
   downloaded('downloaded');
 
   const LibraryFilter(this.storageKey);
@@ -345,6 +346,38 @@ class LibraryViewController extends Notifier<LibraryViewState> {
 final libraryViewProvider =
     NotifierProvider<LibraryViewController, LibraryViewState>(
   LibraryViewController.new,
+);
+
+class FollowedArtistsController extends Notifier<List<ArtistSummary>> {
+  @override
+  List<ArtistSummary> build() =>
+      ref.watch(prefsStoreProvider).getFollowedArtists();
+
+  bool isFollowing(ArtistSummary artist) => state.any(
+        (a) =>
+            (artist.id > 0 && a.id == artist.id) ||
+            a.name.toLowerCase() == artist.name.toLowerCase(),
+      );
+
+  Future<void> toggleFollow(ArtistSummary artist) async {
+    final already = isFollowing(artist);
+    final next = already
+        ? state
+            .where(
+              (a) =>
+                  !((artist.id > 0 && a.id == artist.id) ||
+                      a.name.toLowerCase() == artist.name.toLowerCase()),
+            )
+            .toList()
+        : [artist, ...state];
+    state = next;
+    await ref.read(prefsStoreProvider).setFollowedArtists(next);
+  }
+}
+
+final followedArtistsProvider =
+    NotifierProvider<FollowedArtistsController, List<ArtistSummary>>(
+  FollowedArtistsController.new,
 );
 
 class AutoplayRadioController extends Notifier<bool> {

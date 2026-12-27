@@ -34,7 +34,7 @@ void main() {
     await prefs.setLiquidGlassConfig(custom);
     expect(prefs.getLiquidGlassConfig(), equals(custom));
 
-    // Out-of-range refraction clamps safely to 0.0..1.0.
+    // Out-of-range refraction clamps safely to 0.0..1.5.
     final clamped = LiquidGlassConfig.fromJson({
       'style': 'liquid_glass',
       'clarity': 'clear',
@@ -42,7 +42,7 @@ void main() {
       'gpuRefraction': true,
       'slidingNavBar': true,
     });
-    expect(clamped.refraction, equals(1.0));
+    expect(clamped.refraction, equals(1.5));
   });
 
   testWidgets('LiquidGlassSurface renders cleanly across dark/light & Lite mode',

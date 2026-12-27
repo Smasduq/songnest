@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/navigation_controller.dart';
 import '../../app/providers.dart';
+import '../../app/toast_controller.dart';
 import '../../core/models/music_models.dart';
 import '../../core/storage/prefs_store.dart';
 import '../../core/theme/songnest_theme.dart';
@@ -10,6 +11,7 @@ import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/playful_motion.dart';
 import '../../shared/widgets/playlist_mosaic.dart';
 import '../../shared/widgets/skeleton_card.dart';
+import '../../shared/widgets/song_artwork.dart';
 import '../home/downloader_health_banner.dart';
 import '../library/music_data_controller.dart';
 import '../playlists/playlists_controller.dart';
@@ -48,6 +50,63 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  Future<void> _openArtistBySummary(ArtistSummary artist) async {
+    final navCtrl = ref.read(navigationProvider.notifier);
+    if (artist.id > 0) {
+      navCtrl.openArtist(artist);
+      return;
+    }
+    try {
+      final results =
+          await ref.read(deezerClientProvider).searchArtists(artist.name);
+      if (!mounted) return;
+      if (results.isNotEmpty) {
+        navCtrl.openArtist(results.first);
+        return;
+      }
+    } catch (_) {
+      // Fallback below.
+    }
+    if (!mounted) return;
+    ref
+        .read(toastProvider.notifier)
+        .show("Couldn't load ${artist.name}'s artist page");
+  }
+
+  List<ArtistSummary> _suggestedArtistsFromSongs(
+    List<Song> songs,
+    List<ArtistSummary> followed,
+  ) {
+    final followedNames =
+        followed.map((a) => a.name.trim().toLowerCase()).toSet();
+    final counts = <String, int>{};
+    final covers = <String, String>{};
+    final displayNames = <String, String>{};
+    for (final s in songs) {
+      final raw = s.artist.split(RegExp(r',|&|feat\.?|ft\.?', caseSensitive: false)).first.trim();
+      if (raw.isEmpty) continue;
+      final key = raw.toLowerCase();
+      if (followedNames.contains(key)) continue;
+      counts[key] = (counts[key] ?? 0) + 1;
+      displayNames.putIfAbsent(key, () => raw);
+      if ((covers[key] ?? '').isEmpty && s.coverUrl.trim().isNotEmpty) {
+        covers[key] = s.coverUrl;
+      }
+    }
+    final keys = counts.keys.toList()
+      ..sort((a, b) => (counts[b] ?? 0).compareTo(counts[a] ?? 0));
+    return keys
+        .take(12)
+        .map(
+          (k) => ArtistSummary(
+            id: 0,
+            name: displayNames[k]!,
+            pictureUrl: covers[k] ?? '',
+          ),
+        )
+        .toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -60,6 +119,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     final data = ref.watch(musicDataProvider);
     final playlists = ref.watch(playlistsProvider).userPlaylists;
+    final followedArtists = ref.watch(followedArtistsProvider);
+    final followCtrl = ref.read(followedArtistsProvider.notifier);
     final mode = ref.watch(backendModeProvider);
     final ctrl = ref.read(musicDataProvider.notifier);
     final navCtrl = ref.read(navigationProvider.notifier);
@@ -78,6 +139,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final sortedPlaylists = List<UserPlaylist>.from(playlists);
     if (sort == LibrarySort.title) {
       sortedPlaylists.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+    }
+
+    final sortedArtists = List<ArtistSummary>.from(followedArtists);
+    if (sort == LibrarySort.title || sort == LibrarySort.artist) {
+      sortedArtists.sort(
         (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
       );
     }
@@ -124,6 +192,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         .toList();
 
     final isDownloadsOnly = filter == LibraryFilter.downloaded;
+    final isArtistsOnly = filter == LibraryFilter.artists;
+    final suggestedArtists = _suggestedArtistsFromSongs(
+      visible,
+      followedArtists,
+    );
 
     // Build modular Bento items for All / Playlists grid mode.
     final bentoItems = <LibraryBentoItem>[
@@ -215,6 +288,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
           onTap: () => navCtrl.openLocalPlaylist(pl.id),
         ),
+      if (filter == LibraryFilter.all)
+        for (final artist in sortedArtists)
+          LibraryBentoItem(
+            id: 'artist-${artist.id}-${artist.name}',
+            title: artist.name,
+            subtitle: 'Artist',
+            songCount: 6,
+            isCircular: true,
+            artwork: SongArtwork(
+              url: artist.pictureUrl,
+              borderRadius: 999,
+              iconSize: 32,
+            ),
+            onTap: () => _openArtistBySummary(artist),
+          ),
     ];
 
     return RefreshIndicator(
@@ -237,7 +325,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 children: [
                   const DownloaderHealthBanner(),
 
-                  // Filter pills (All / Playlists / Downloaded) + Quick Liked pill
+                  // Filter pills (All / Playlists / Artists / Downloaded) + Quick Liked pill
                   SizedBox(
                     height: 36,
                     child: ListView(
@@ -246,6 +334,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         for (final item in [
                           (LibraryFilter.all, 'All'),
                           (LibraryFilter.playlists, 'Playlists'),
+                          (
+                            LibraryFilter.artists,
+                            followedArtists.isEmpty
+                                ? 'Artists'
+                                : 'Artists (${followedArtists.length})',
+                          ),
                           (
                             LibraryFilter.downloaded,
                             visible.isEmpty
@@ -367,8 +461,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
           ),
 
-          // Either the organized Downloaded Songs Hub (when Downloaded filter is active)
-          // or the Collections Hub (All / Playlists) with Bento Grid or clean List.
+          // Organized Downloaded Songs Hub, Followed Artists Hub, or Collections Hub.
           if (isDownloadsOnly)
             SliverPadding(
               padding: EdgeInsets.fromLTRB(14, 0, 14, widget.bottomInset),
@@ -383,6 +476,155 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 onAddToQueue: widget.onAddToQueue,
                 activeTrackId: widget.activeTrackId,
                 playing: widget.playing,
+              ),
+            )
+          else if (isArtistsOnly)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(14, 0, 14, widget.bottomInset),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (sortedArtists.isNotEmpty) ...[
+                      Text(
+                        'Following (${sortedArtists.length})',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: c.foreground,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (gridMode)
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: sortedArtists.length,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            mainAxisSpacing: 14,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: 0.78,
+                          ),
+                          itemBuilder: (_, idx) {
+                            final artist = sortedArtists[idx];
+                            return _CircularArtistGridTile(
+                              artist: artist,
+                              onTap: () => _openArtistBySummary(artist),
+                            );
+                          },
+                        )
+                      else
+                        for (final artist in sortedArtists)
+                          _LibraryListRow(
+                            title: artist.name,
+                            subtitle: 'Artist',
+                            leading: ClipOval(
+                              child: SongArtwork(
+                                url: artist.pictureUrl,
+                                width: 58,
+                                height: 58,
+                                borderRadius: 999,
+                                iconSize: 24,
+                              ),
+                            ),
+                            trailing: OutlinedButton(
+                              onPressed: () => followCtrl.toggleFollow(artist),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: c.primary,
+                                side: BorderSide(
+                                  color: c.primary.withValues(alpha: 0.6),
+                                ),
+                                shape: const StadiumBorder(),
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                              ),
+                              child: const Text(
+                                'Following',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            onTap: () => _openArtistBySummary(artist),
+                          ),
+                      const SizedBox(height: 18),
+                    ],
+                    if (suggestedArtists.isNotEmpty) ...[
+                      Text(
+                        'Recommended from your library',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: c.foreground,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final artist in suggestedArtists)
+                        _LibraryListRow(
+                          title: artist.name,
+                          subtitle: 'Artist · Tap to view top songs & albums',
+                          leading: ClipOval(
+                            child: SongArtwork(
+                              url: artist.pictureUrl,
+                              width: 54,
+                              height: 54,
+                              borderRadius: 999,
+                              iconSize: 22,
+                            ),
+                          ),
+                          trailing: OutlinedButton(
+                            onPressed: () => followCtrl.toggleFollow(artist),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: c.foreground,
+                              side: BorderSide(
+                                color: c.border.withValues(alpha: 0.8),
+                              ),
+                              shape: const StadiumBorder(),
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                            ),
+                            child: const Text(
+                              'Follow',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          onTap: () => _openArtistBySummary(artist),
+                        ),
+                    ] else if (sortedArtists.isEmpty)
+                      Column(
+                        children: [
+                          const EmptyState(
+                            icon: Icons.person_add_alt_1_rounded,
+                            variant: EmptyStateVariant.inline,
+                            title: 'No followed artists yet',
+                            body:
+                                'Search for any artist and tap Follow to pin their circular profile here.',
+                          ),
+                          const SizedBox(height: 8),
+                          FilledButton.icon(
+                            onPressed: () => navCtrl.go(AppPage.search),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: c.primary,
+                              foregroundColor: c.primaryForeground,
+                              shape: const StadiumBorder(),
+                            ),
+                            icon: const Icon(Icons.search_rounded, size: 18),
+                            label: const Text('Discover artists'),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
               ),
             )
           else
@@ -489,6 +731,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           ),
                           onTap: () => navCtrl.openLocalPlaylist(pl.id),
                         ),
+                      if (filter == LibraryFilter.all)
+                        for (final artist in sortedArtists)
+                          _LibraryListRow(
+                            title: artist.name,
+                            subtitle: 'Artist',
+                            leading: ClipOval(
+                              child: SongArtwork(
+                                url: artist.pictureUrl,
+                                width: 64,
+                                height: 64,
+                                borderRadius: 999,
+                                iconSize: 26,
+                              ),
+                            ),
+                            onTap: () => _openArtistBySummary(artist),
+                          ),
                     ],
                     const SizedBox(height: 10),
                     // Quick action row to Import Spotify playlist
@@ -518,6 +776,72 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CircularArtistGridTile extends StatelessWidget {
+  const _CircularArtistGridTile({
+    required this.artist,
+    required this.onTap,
+  });
+
+  final ArtistSummary artist;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return BouncyTap(
+      haptic: true,
+      onTap: onTap,
+      child: Column(
+        children: [
+          Expanded(
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: c.primary.withValues(alpha: 0.45),
+                    width: 1.5,
+                  ),
+                ),
+                child: ClipOval(
+                  child: SongArtwork(
+                    url: artist.pictureUrl,
+                    borderRadius: 999,
+                    iconSize: 32,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            artist.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: c.foreground,
+            ),
+          ),
+          Text(
+            'Artist',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11,
+              color: c.mutedForeground,
+            ),
+          ),
         ],
       ),
     );

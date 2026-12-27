@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/models/music_models.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/glass_container.dart';
+import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/playlist_mosaic.dart';
 import '../../shared/widgets/song_artwork.dart';
 import '../account/user_profile.dart';
@@ -84,15 +85,11 @@ Future<void> showShareLyricsSheet(
   int initialIndex = 0,
   Color? seedColor,
 }) {
-  final c = context.colors;
-  return showModalBottomSheet<void>(
+  return showLiquidGlassModalSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: c.card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
+    borderRadius: 26,
     builder: (_) => _ShareLyricsStudioSheet(
       track: track,
       lines: lines,
@@ -112,15 +109,11 @@ Future<void> showSharePlaylistSheet(
   String creatorName = 'Songnest',
   Color? seedColor,
 }) {
-  final c = context.colors;
-  return showModalBottomSheet<void>(
+  return showLiquidGlassModalSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: c.card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
+    borderRadius: 26,
     builder: (_) => _SharePlaylistStudioSheet(
       title: title,
       subtitle: subtitle,
@@ -142,15 +135,11 @@ Future<void> showShareProfileSheet(
   required int recentCount,
   List<Song> topRecent = const [],
 }) {
-  final c = context.colors;
-  return showModalBottomSheet<void>(
+  return showLiquidGlassModalSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: c.card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
+    borderRadius: 26,
     builder: (_) => _ShareProfileStudioSheet(
       profile: profile,
       likedCount: likedCount,

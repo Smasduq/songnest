@@ -34,31 +34,51 @@ LibraryBentoItem _fakeBento(String id, int count) => LibraryBentoItem(
     );
 
 void main() {
-  test('bentoSpanForSongCount and buildBentoRows vary card sizes by song count',
+  test('bentoSpanForSongCount and buildBentoRows pack rectangles and squares side-by-side',
       () {
     expect(bentoSpanForSongCount(40), BentoTileSpan.heroWide);
     expect(bentoSpanForSongCount(15), BentoTileSpan.tall);
     expect(bentoSpanForSongCount(4), BentoTileSpan.square);
 
-    final rows = buildBentoRows([
-      _fakeBento('downloads', 36), // heroWide
-      _fakeBento('chill', 14), // tall
-      _fakeBento('gym', 5), // square
-      _fakeBento('study', 3), // square
+    // 3 items (even with 2 large collections!) form 1 asymmetric side-by-side
+    // Bento cluster instead of stacking 3 full-width banners.
+    final threeRows = buildBentoRows([
+      _fakeBento('downloads', 47),
+      _fakeBento('lacuna', 132),
+      _fakeBento('liked', 3),
     ]);
+    expect(threeRows.length, 1);
+    expect(threeRows.first, isA<BentoAsymmetricRow>());
+    final cluster = threeRows.first as BentoAsymmetricRow;
+    expect(cluster.tallItem.id, 'lacuna');
 
-    expect(rows.length, 2);
-    expect(rows[0], isA<BentoHeroWideRow>());
-    expect(rows[1], isA<BentoAsymmetricRow>());
-
-    // Even when all playlists are small (<10), the largest is promoted for variety.
-    final smallRows = buildBentoRows([
-      _fakeBento('a', 6),
-      _fakeBento('b', 2),
-      _fakeBento('c', 1),
+    // 2 items with very different song counts form a proportional side-by-side pair.
+    final twoRows = buildBentoRows([
+      _fakeBento('downloads', 47),
+      _fakeBento('liked', 3),
     ]);
-    expect(smallRows.first, isA<BentoHeroWideRow>());
-    expect((smallRows.first as BentoHeroWideRow).item.id, 'a');
+    expect(twoRows.length, 1);
+    expect(twoRows.first, isA<BentoPairRow>());
+    final pair = twoRows.first as BentoPairRow;
+    expect(pair.leftFlex, greaterThan(pair.rightFlex));
+  });
+
+  test('PrefsStore persists followed artists round-trip', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = PrefsStore(await SharedPreferences.getInstance());
+    expect(prefs.getFollowedArtists(), isEmpty);
+
+    const artist = ArtistSummary(
+      id: 42,
+      name: 'Sonam Shah',
+      pictureUrl: 'https://example.com/sonam.jpg',
+      fans: 12000,
+    );
+    await prefs.setFollowedArtists([artist]);
+    final loaded = prefs.getFollowedArtists();
+    expect(loaded.length, 1);
+    expect(loaded.first.id, 42);
+    expect(loaded.first.name, 'Sonam Shah');
   });
 
   test('Downloaded Songs grouping handles 1,000+ songs cleanly by artist, album, and A-Z',

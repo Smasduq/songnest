@@ -84,6 +84,7 @@ class PrefsStore {
   static const _librarySortKey = 'songnest-library-sort-v1';
   static const _libraryFilterKey = 'songnest-library-filter-v1';
   static const _downloadsGroupKey = 'songnest-downloads-group-v1';
+  static const _followedArtistsKey = 'songnest-followed-artists-v1';
 
   // --- Theme ---
 
@@ -342,6 +343,32 @@ class PrefsStore {
 
   Future<void> setDownloadsGroup(String group) =>
       _prefs.setString(_downloadsGroupKey, group);
+
+  // --- Followed Artists ---
+
+  List<ArtistSummary> getFollowedArtists() {
+    final raw = _prefs.getString(_followedArtistsKey);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded
+            .whereType<Map<String, dynamic>>()
+            .map(ArtistSummary.fromJson)
+            .where((a) => a.name.trim().isNotEmpty)
+            .toList();
+      }
+    } catch (_) {
+      // Corrupt entry; start clean.
+    }
+    return const [];
+  }
+
+  Future<void> setFollowedArtists(List<ArtistSummary> artists) =>
+      _prefs.setString(
+        _followedArtistsKey,
+        jsonEncode(artists.map((a) => a.toJson()).toList()),
+      );
 
   static String _stripTrailingSlashes(String url) =>
       url.replaceAll(RegExp(r'/+$'), '');

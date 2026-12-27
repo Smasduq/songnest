@@ -595,32 +595,62 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                             ],
                           ),
                           const SizedBox(height: 12),
-                          Text(
-                            'OPTICAL REFRACTION',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.8,
-                              color: c.mutedForeground,
+                          Row(
+                            children: [
+                              Text(
+                                'REFRACTION INDEX',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.8,
+                                  color: c.mutedForeground,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                '${(liquidGlass.refraction * 100).round()}%',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: c.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              activeTrackColor: c.primary,
+                              inactiveTrackColor:
+                                  c.border.withValues(alpha: 0.45),
+                              thumbColor: c.primary,
+                              overlayColor: c.primary.withValues(alpha: 0.18),
+                              trackHeight: 4,
+                            ),
+                            child: Slider(
+                              value: liquidGlass.refraction.clamp(0.0, 1.5),
+                              min: 0.0,
+                              max: 1.5,
+                              divisions: 15,
+                              onChanged: liquidGlassCtrl.setRefraction,
                             ),
                           ),
-                          const SizedBox(height: 8),
                           Row(
                             children: [
                               for (final preset in const [
-                                (label: 'Subtle', value: 0.35),
-                                (label: 'Balanced', value: 0.72),
-                                (label: 'Vivid', value: 1.0),
+                                (label: 'Solid', value: 0.0),
+                                (label: 'Subtle', value: 0.5),
+                                (label: 'Strong', value: 1.0),
+                                (label: 'Ultra', value: 1.5),
                               ]) ...[
-                                if (preset.label != 'Subtle')
-                                  const SizedBox(width: 8),
+                                if (preset.label != 'Solid')
+                                  const SizedBox(width: 6),
                                 Expanded(
                                   child: _GlassChoiceChip(
                                     label: preset.label,
                                     selected: (liquidGlass.refraction -
                                                 preset.value)
                                             .abs() <
-                                        0.15,
+                                        0.16,
                                     onTap: () => liquidGlassCtrl
                                         .setRefraction(preset.value),
                                   ),

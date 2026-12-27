@@ -8,6 +8,7 @@ import '../../core/api/music_api_client.dart';
 import '../../core/models/music_models.dart';
 import '../../core/theme/songnest_theme.dart';
 import 'eq_bars.dart';
+import 'liquid_glass.dart';
 import 'song_artwork.dart';
 
 enum DlState { idle, queued, working, done, error }
@@ -174,12 +175,9 @@ class _SongCardState extends State<SongCard>
       _ => 'Download',
     };
 
-    await showModalBottomSheet<void>(
+    await showLiquidGlassModalSheet<void>(
       context: context,
-      backgroundColor: c.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      borderRadius: 24,
       builder: (sheetCtx) {
         return SafeArea(
           top: false,

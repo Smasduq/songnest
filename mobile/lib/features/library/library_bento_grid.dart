@@ -28,6 +28,7 @@ class LibraryBentoItem {
     this.badge,
     this.accentColor,
     this.onQuickPlay,
+    this.isCircular = false,
   });
 
   final String id;
@@ -39,6 +40,7 @@ class LibraryBentoItem {
   final String? badge;
   final Color? accentColor;
   final VoidCallback? onQuickPlay;
+  final bool isCircular;
 }
 
 /// A packed row inside the 2-column Bento layout (guaranteed zero holes).
@@ -67,10 +69,19 @@ class BentoAsymmetricRow extends BentoRow {
 }
 
 class BentoPairRow extends BentoRow {
-  const BentoPairRow(this.left, this.right, {this.tall = false});
+  const BentoPairRow(
+    this.left,
+    this.right, {
+    this.tall = false,
+    this.leftFlex = 10,
+    this.rightFlex = 10,
+  });
+
   final LibraryBentoItem left;
   final LibraryBentoItem right;
   final bool tall;
+  final int leftFlex;
+  final int rightFlex;
 }
 
 /// Computes the preferred [BentoTileSpan] for a collection based on its track count.
@@ -80,98 +91,111 @@ BentoTileSpan bentoSpanForSongCount(int songCount) {
   return BentoTileSpan.square;
 }
 
-/// Packs [items] into hole-free [BentoRow]s whose card shapes reflect each
-/// collection's song count (wide hero rectangles, tall feature cards paired
-/// with stacked compact cards, and balanced square pairs).
+/// Packs [items] into hole-free, multi-column [BentoRow]s driven by relative
+/// song counts so rectangles and squares always sit beside each other (never
+/// degenerating into a vertical stack of full-width list bars).
 List<BentoRow> buildBentoRows(List<LibraryBentoItem> items) {
   if (items.isEmpty) return const [];
+  if (items.length == 1) {
+    return [BentoHeroWideRow(items.first)];
+  }
 
-  final spans = [for (final item in items) bentoSpanForSongCount(item.songCount)];
+  BentoPairRow makeProportionalPair(
+    LibraryBentoItem a,
+    LibraryBentoItem b, {
+    bool tall = false,
+  }) {
+    final maxC = a.songCount >= b.songCount ? a.songCount : b.songCount;
+    final minC = a.songCount <= b.songCount ? a.songCount : b.songCount;
+    if (maxC >= 5 && maxC >= minC * 2) {
+      return a.songCount >= b.songCount
+          ? BentoPairRow(a, b, tall: tall, leftFlex: 13, rightFlex: 9)
+          : BentoPairRow(a, b, tall: tall, leftFlex: 9, rightFlex: 13);
+    }
+    return BentoPairRow(a, b, tall: tall);
+  }
 
-  // Ensure visual variety even when all collections are small (<10 songs):
-  // promote the largest non-empty collection to a hero wide rectangle.
-  if (items.length >= 2 && spans.every((s) => s == BentoTileSpan.square)) {
-    var bestIdx = -1;
-    var bestCount = 0;
-    for (var i = 0; i < items.length; i++) {
-      if (items[i].songCount > bestCount) {
-        bestCount = items[i].songCount;
-        bestIdx = i;
-      }
-    }
-    if (bestIdx >= 0) {
-      spans[bestIdx] = BentoTileSpan.heroWide;
-    }
+  if (items.length == 2) {
+    return [makeProportionalPair(items[0], items[1], tall: true)];
   }
 
   final rows = <BentoRow>[];
-  final pendingSquares = <LibraryBentoItem>[];
-  final pendingTalls = <LibraryBentoItem>[];
+  final remaining = List<LibraryBentoItem>.from(items);
   var tallOnLeft = true;
+  var allowHeroNext = remaining.length >= 4;
 
-  void flushPaired() {
-    while (pendingTalls.isNotEmpty && pendingSquares.length >= 2) {
+  while (remaining.isNotEmpty) {
+    if (remaining.length == 1) {
+      rows.add(BentoHeroWideRow(remaining.removeAt(0), compact: true));
+      break;
+    }
+    if (remaining.length == 2) {
+      rows.add(
+        makeProportionalPair(remaining.removeAt(0), remaining.removeAt(0)),
+      );
+      break;
+    }
+    if (remaining.length == 3) {
+      // Pick the largest of the 3 as the tall vertical feature card, with the
+      // other 2 stacked neatly beside it to form an asymmetric Bento cluster.
+      var bestIdx = 0;
+      for (var i = 1; i < remaining.length; i++) {
+        if (remaining[i].songCount > remaining[bestIdx].songCount) {
+          bestIdx = i;
+        }
+      }
+      final tallItem = remaining.removeAt(bestIdx);
+      final topCompact = remaining.removeAt(0);
+      final bottomCompact = remaining.removeAt(0);
       rows.add(
         BentoAsymmetricRow(
-          tallItem: pendingTalls.removeAt(0),
-          topCompact: pendingSquares.removeAt(0),
-          bottomCompact: pendingSquares.removeAt(0),
+          tallItem: tallItem,
+          topCompact: topCompact,
+          bottomCompact: bottomCompact,
           tallOnLeft: tallOnLeft,
         ),
       );
       tallOnLeft = !tallOnLeft;
+      break;
     }
-    while (pendingTalls.length >= 2) {
+
+    // 4+ items remaining: alternate between a 3-item asymmetric cluster
+    // (tall rectangle beside 2 stacked cards) and a hero-wide + proportional
+    // side-by-side pair, so we NEVER stack two full-width banners in a row.
+    final window = remaining.take(3).toList();
+    var bestInWindow = 0;
+    for (var i = 1; i < window.length; i++) {
+      if (window[i].songCount > window[bestInWindow].songCount) {
+        bestInWindow = i;
+      }
+    }
+    final leader = window[bestInWindow];
+
+    if (allowHeroNext &&
+        bentoSpanForSongCount(leader.songCount) == BentoTileSpan.heroWide &&
+        remaining.length >= 5) {
+      final hero = remaining.removeAt(bestInWindow);
+      rows.add(BentoHeroWideRow(hero));
+      // Immediately follow with a 2-column side-by-side pair.
       rows.add(
-        BentoPairRow(
-          pendingTalls.removeAt(0),
-          pendingTalls.removeAt(0),
-          tall: true,
+        makeProportionalPair(remaining.removeAt(0), remaining.removeAt(0)),
+      );
+      allowHeroNext = false;
+    } else {
+      final tallItem = remaining.removeAt(bestInWindow);
+      final topCompact = remaining.removeAt(0);
+      final bottomCompact = remaining.removeAt(0);
+      rows.add(
+        BentoAsymmetricRow(
+          tallItem: tallItem,
+          topCompact: topCompact,
+          bottomCompact: bottomCompact,
+          tallOnLeft: tallOnLeft,
         ),
       );
+      tallOnLeft = !tallOnLeft;
+      allowHeroNext = true;
     }
-    while (pendingSquares.length >= 2) {
-      rows.add(
-        BentoPairRow(
-          pendingSquares.removeAt(0),
-          pendingSquares.removeAt(0),
-          tall: false,
-        ),
-      );
-    }
-  }
-
-  for (var i = 0; i < items.length; i++) {
-    final item = items[i];
-    final span = spans[i];
-    switch (span) {
-      case BentoTileSpan.heroWide:
-        flushPaired();
-        rows.add(BentoHeroWideRow(item));
-      case BentoTileSpan.tall:
-        pendingTalls.add(item);
-        flushPaired();
-      case BentoTileSpan.square:
-        pendingSquares.add(item);
-        flushPaired();
-    }
-  }
-
-  flushPaired();
-
-  // Handle remaining 1 tall + 1 square cleanly as a balanced pair.
-  if (pendingTalls.isNotEmpty && pendingSquares.isNotEmpty) {
-    rows.add(
-      BentoPairRow(
-        pendingTalls.removeAt(0),
-        pendingSquares.removeAt(0),
-        tall: true,
-      ),
-    );
-  }
-  // Any single trailing item expands into a sleek compact wide banner (no orphan).
-  for (final leftover in [...pendingTalls, ...pendingSquares]) {
-    rows.add(BentoHeroWideRow(leftover, compact: true));
   }
 
   return rows;
@@ -217,46 +241,71 @@ class LibraryBentoGrid extends StatelessWidget {
         :final tallOnLeft,
       ) =>
         SizedBox(
-          height: 248,
+          height: 258,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: tallOnLeft
                 ? [
-                    Expanded(child: _BentoVerticalCard(item: tallItem, tall: true)),
+                    Expanded(
+                      flex: 11,
+                      child: _BentoVerticalCard(item: tallItem, tall: true),
+                    ),
                     const SizedBox(width: _gap),
                     Expanded(
+                      flex: 12,
                       child: Column(
                         children: [
                           Expanded(child: _BentoCompactCard(item: topCompact)),
                           const SizedBox(height: _gap),
-                          Expanded(child: _BentoCompactCard(item: bottomCompact)),
+                          Expanded(
+                            child: _BentoCompactCard(item: bottomCompact),
+                          ),
                         ],
                       ),
                     ),
                   ]
                 : [
                     Expanded(
+                      flex: 12,
                       child: Column(
                         children: [
                           Expanded(child: _BentoCompactCard(item: topCompact)),
                           const SizedBox(height: _gap),
-                          Expanded(child: _BentoCompactCard(item: bottomCompact)),
+                          Expanded(
+                            child: _BentoCompactCard(item: bottomCompact),
+                          ),
                         ],
                       ),
                     ),
                     const SizedBox(width: _gap),
-                    Expanded(child: _BentoVerticalCard(item: tallItem, tall: true)),
+                    Expanded(
+                      flex: 11,
+                      child: _BentoVerticalCard(item: tallItem, tall: true),
+                    ),
                   ],
           ),
         ),
-      BentoPairRow(:final left, :final right, :final tall) => SizedBox(
-          height: tall ? 214 : 184,
+      BentoPairRow(
+        :final left,
+        :final right,
+        :final tall,
+        :final leftFlex,
+        :final rightFlex,
+      ) =>
+        SizedBox(
+          height: tall ? 214 : 186,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: _BentoVerticalCard(item: left, tall: tall)),
+              Expanded(
+                flex: leftFlex,
+                child: _BentoVerticalCard(item: left, tall: tall),
+              ),
               const SizedBox(width: _gap),
-              Expanded(child: _BentoVerticalCard(item: right, tall: tall)),
+              Expanded(
+                flex: rightFlex,
+                child: _BentoVerticalCard(item: right, tall: tall),
+              ),
             ],
           ),
         ),
@@ -352,10 +401,12 @@ class _BentoHeroWideCard extends StatelessWidget {
             SizedBox(
               width: artSize,
               height: artSize,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: item.artwork,
-              ),
+              child: item.isCircular
+                  ? ClipOval(child: item.artwork)
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: item.artwork,
+                    ),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -443,31 +494,48 @@ class _BentoVerticalCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: item.artwork,
+            child: item.isCircular
+                ? Center(
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: c.primary.withValues(alpha: 0.45),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: ClipOval(child: item.artwork),
+                      ),
+                    ),
+                  )
+                : Stack(
+                    children: [
+                      Positioned.fill(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: item.artwork,
+                        ),
+                      ),
+                      Positioned(
+                        right: 6,
+                        bottom: 6,
+                        child: _CountPill(
+                          label: '${item.songCount}',
+                          accent: item.accentColor ?? c.primary,
+                          solidDark: true,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                Positioned(
-                  right: 6,
-                  bottom: 6,
-                  child: _CountPill(
-                    label: '${item.songCount}',
-                    accent: item.accentColor ?? c.primary,
-                    solidDark: true,
-                  ),
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: 8),
           Text(
             item.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            textAlign: item.isCircular ? TextAlign.center : TextAlign.start,
             style: TextStyle(
               fontSize: tall ? 14.5 : 13.5,
               fontWeight: FontWeight.w800,
@@ -480,6 +548,7 @@ class _BentoVerticalCard extends StatelessWidget {
             item.subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            textAlign: item.isCircular ? TextAlign.center : TextAlign.start,
             style: TextStyle(
               fontSize: 11.5,
               color: c.mutedForeground,
@@ -509,10 +578,12 @@ class _BentoCompactCard extends StatelessWidget {
           SizedBox(
             width: 58,
             height: 58,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: item.artwork,
-            ),
+            child: item.isCircular
+                ? ClipOval(child: item.artwork)
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: item.artwork,
+                  ),
           ),
           const SizedBox(width: 10),
           Expanded(

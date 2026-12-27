@@ -10,6 +10,7 @@ import '../../app/navigation_controller.dart';
 import '../../app/providers.dart';
 import '../../app/toast_controller.dart';
 import '../../core/theme/songnest_theme.dart';
+import '../../shared/widgets/liquid_glass.dart';
 import '../library/music_data_controller.dart';
 import '../playlists/playlists_controller.dart';
 import '../share/share_card_sheet.dart';
@@ -224,14 +225,11 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
     var colorVal = current.avatarColorValue;
     var avatarBase64 = current.avatarBase64;
 
-    final saved = await showModalBottomSheet<UserProfile>(
+    final saved = await showLiquidGlassModalSheet<UserProfile>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: context.colors.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
+      borderRadius: 26,
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (sheetCtx, setSheetState) {

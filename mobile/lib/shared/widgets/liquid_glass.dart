@@ -76,6 +76,7 @@ class LiquidGlassSurface extends StatefulWidget {
     this.padding,
     this.width,
     this.height,
+    this.globalRectOverride,
   });
 
   final Widget child;
@@ -83,16 +84,16 @@ class LiquidGlassSurface extends StatefulWidget {
   final Color? tintColor;
   final double? tintOpacity;
 
-  /// Overrides `LiquidGlassConfig.refraction` when provided (`0.0..1.0`).
+  /// Overrides `LiquidGlassConfig.refraction` when provided (`0.0..1.5`).
   final double? refraction;
 
-  /// Subtle RGB chromatic dispersion along the curved bevel (`0.0..1.0`).
+  /// Subtle RGB chromatic dispersion along the curved bevel (`0.0..1.5`).
   final double chromatic;
 
-  /// Convex lens magnification (`0.0..0.18`), boosted when dragging the nav lens.
+  /// Convex lens magnification (`0.0..0.45`), boosted when dragging the nav lens.
   final double magnify;
 
-  /// Specular rim highlight intensity (`0.0..1.5`).
+  /// Specular rim highlight intensity (`0.0..1.8`).
   final double specular;
 
   /// When true, applies the live GPU backdrop refraction shader on floating
@@ -104,6 +105,10 @@ class LiquidGlassSurface extends StatefulWidget {
   final EdgeInsetsGeometry? padding;
   final double? width;
   final double? height;
+
+  /// Optional exact global screen rect in logical pixels for zero-frame-lag
+  /// shader alignment on continuously animated lenses (e.g. sliding nav droplet).
+  final Rect? globalRectOverride;
 
   @override
   State<LiquidGlassSurface> createState() => _LiquidGlassSurfaceState();
@@ -126,7 +131,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
   }
 
   void _scheduleMeasure() {
-    if (_measurementScheduled) return;
+    if (_measurementScheduled || widget.globalRectOverride != null) return;
     _measurementScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _measurementScheduled = false;
@@ -151,15 +156,18 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final dpr = MediaQuery.devicePixelRatioOf(context);
 
+    final c = context.colors;
+    final palettePrimary = c.primary;
+    final paletteAccent = c.accent;
     final effectiveRefraction =
-        (widget.refraction ?? config.refraction).clamp(0.0, 1.0);
+        (widget.refraction ?? config.refraction).clamp(0.0, 1.5);
     final isClear = config.clarity == LiquidGlassClarity.clear;
 
     // Crystal-clear base tint — intentionally transparent, never muddy frosted.
     final baseTint = widget.tintColor ??
         (isDark ? const Color(0xFF121318) : const Color(0xFFFFFFFF));
     final defaultAlpha = isClear
-        ? (isDark ? 0.24 : 0.34)
+        ? (isDark ? 0.22 : 0.32)
         : (isDark ? 0.52 : 0.62);
     final alpha = (widget.tintOpacity ?? defaultAlpha).clamp(0.0, 0.90);
 
@@ -171,17 +179,18 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       _scheduleMeasure();
     }
 
-    final useShaderNow = canRunShader && _globalRect != null;
+    final activeRect = widget.globalRectOverride ?? _globalRect;
+    final useShaderNow = canRunShader && activeRect != null;
     final resolvedRadius = _effectiveCornerRadius(
       widget.borderRadius,
-      _globalRect?.size,
+      activeRect?.size,
     );
 
     Widget surface;
     if (useShaderNow) {
       final shader = LiquidGlassShaderCache.createShader();
       if (shader != null) {
-        final r = _globalRect!;
+        final r = activeRect;
         // Uniform indices 0..1 are auto-bound to uSize by Impeller.
         shader
           ..setFloat(2, r.left * dpr)
@@ -191,7 +200,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
           ..setFloat(6, resolvedRadius * dpr)
           ..setFloat(7, effectiveRefraction)
           ..setFloat(8, widget.chromatic * effectiveRefraction)
-          ..setFloat(9, widget.magnify.clamp(0.0, 0.22))
+          ..setFloat(9, widget.magnify.clamp(0.0, 0.45))
           ..setFloat(10, baseTint.r)
           ..setFloat(11, baseTint.g)
           ..setFloat(12, baseTint.b)
@@ -209,7 +218,9 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                 isDark: isDark,
                 specular: widget.specular,
                 chromatic: widget.chromatic * effectiveRefraction,
-                rimOpacity: 0.72,
+                rimOpacity: 0.78,
+                accentPrimary: palettePrimary,
+                accentSecondary: paletteAccent,
               ),
               child: Padding(
                 padding: widget.padding ?? EdgeInsets.zero,
@@ -224,6 +235,8 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
           baseTint: baseTint,
           alpha: alpha,
           refraction: effectiveRefraction,
+          accentPrimary: palettePrimary,
+          accentSecondary: paletteAccent,
         );
       }
     } else {
@@ -232,6 +245,8 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
         baseTint: baseTint,
         alpha: alpha,
         refraction: effectiveRefraction,
+        accentPrimary: palettePrimary,
+        accentSecondary: paletteAccent,
       );
     }
 
@@ -268,11 +283,13 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     required Color baseTint,
     required double alpha,
     required double refraction,
+    required Color accentPrimary,
+    required Color accentSecondary,
   }) {
     // Zero-shader optical crystal glass: crisp specular sheen + subtle depth
     // gradient, zero BackdropFilter blur overhead.
     final topHighlight = Colors.white.withValues(
-      alpha: isDark ? (0.11 + 0.06 * refraction) : (0.48 + 0.14 * refraction),
+      alpha: isDark ? (0.11 + 0.05 * refraction) : (0.48 + 0.12 * refraction),
     );
     final midTint = baseTint.withValues(
       alpha: (alpha + (isDark ? 0.24 : 0.14)).clamp(0.0, 0.88),
@@ -289,7 +306,9 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
           isDark: isDark,
           specular: widget.specular,
           chromatic: widget.chromatic * refraction,
-          rimOpacity: 0.90,
+          rimOpacity: 0.92,
+          accentPrimary: accentPrimary,
+          accentSecondary: accentSecondary,
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
@@ -325,7 +344,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
 }
 
 /// Paints Apple Liquid Glass's signature two-light opposing specular rim
-/// (bright top-left arc + caustic bottom-right bounce + subtle side Fresnel).
+/// (bright top-left arc + palette-reactive caustic bottom-right bounce).
 class _LiquidGlassRimPainter extends CustomPainter {
   const _LiquidGlassRimPainter({
     required this.borderRadius,
@@ -333,6 +352,8 @@ class _LiquidGlassRimPainter extends CustomPainter {
     required this.specular,
     required this.chromatic,
     required this.rimOpacity,
+    required this.accentPrimary,
+    required this.accentSecondary,
   });
 
   final BorderRadius borderRadius;
@@ -340,6 +361,8 @@ class _LiquidGlassRimPainter extends CustomPainter {
   final double specular;
   final double chromatic;
   final double rimOpacity;
+  final Color accentPrimary;
+  final Color accentSecondary;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -348,45 +371,48 @@ class _LiquidGlassRimPainter extends CustomPainter {
     final rrect = borderRadius.toRRect(rect).deflate(0.6);
 
     final brightAlpha =
-        ((isDark ? 0.54 : 0.85) * specular * rimOpacity).clamp(0.0, 1.0);
+        ((isDark ? 0.56 : 0.86) * specular * rimOpacity).clamp(0.0, 1.0);
     final bounceAlpha =
-        ((isDark ? 0.30 : 0.45) * specular * rimOpacity).clamp(0.0, 1.0);
+        ((isDark ? 0.36 : 0.48) * specular * rimOpacity).clamp(0.0, 1.0);
     final sideAlpha =
-        ((isDark ? 0.08 : 0.16) * specular * rimOpacity).clamp(0.0, 1.0);
+        ((isDark ? 0.12 : 0.18) * specular * rimOpacity).clamp(0.0, 1.0);
 
-    // Primary diagonal two-light specular border.
+    final primaryTint = Color.lerp(Colors.white, accentPrimary, 0.36)!;
+    final bounceTint = Color.lerp(Colors.white, accentSecondary, 0.45)!;
+
+    // Primary diagonal two-light specular border tinted subtly with palette.
     final rimPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.15
+      ..strokeWidth = 1.2
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         stops: const [0.0, 0.28, 0.52, 0.78, 1.0],
         colors: [
-          Colors.white.withValues(alpha: brightAlpha),
+          primaryTint.withValues(alpha: brightAlpha),
           Colors.white.withValues(alpha: sideAlpha),
-          Colors.white.withValues(alpha: sideAlpha * 0.45),
-          Colors.white.withValues(alpha: sideAlpha * 1.1),
-          Colors.white.withValues(alpha: bounceAlpha),
+          accentPrimary.withValues(alpha: sideAlpha * 0.65),
+          Colors.white.withValues(alpha: sideAlpha * 1.05),
+          bounceTint.withValues(alpha: bounceAlpha),
         ],
       ).createShader(rect);
 
     canvas.drawRRect(rrect, rimPaint);
 
-    // Subtle chromatic inner caustic edge when refraction is active.
+    // Palette-reactive chromatic inner caustic edge when refraction is active.
     if (chromatic > 0.08) {
       final innerRRect = rrect.deflate(1.0);
-      final chromaAlpha = (0.18 * chromatic * rimOpacity).clamp(0.0, 0.35);
+      final chromaAlpha = (0.24 * chromatic * rimOpacity).clamp(0.0, 0.42);
       final chromaPaint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.85
+        ..strokeWidth = 0.9
         ..shader = LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
           colors: [
-            const Color(0xFF7DD3FC).withValues(alpha: chromaAlpha),
+            accentPrimary.withValues(alpha: chromaAlpha),
             Colors.transparent,
-            const Color(0xFFC084FC).withValues(alpha: chromaAlpha * 0.85),
+            accentSecondary.withValues(alpha: chromaAlpha * 0.9),
           ],
         ).createShader(rect);
       canvas.drawRRect(innerRRect, chromaPaint);
@@ -399,7 +425,9 @@ class _LiquidGlassRimPainter extends CustomPainter {
       old.isDark != isDark ||
       old.specular != specular ||
       old.chromatic != chromatic ||
-      old.rimOpacity != rimOpacity;
+      old.rimOpacity != rimOpacity ||
+      old.accentPrimary != accentPrimary ||
+      old.accentSecondary != accentSecondary;
 }
 
 /// Circular Apple Liquid Glass action button (e.g., top header Search/Back/Settings),
@@ -447,7 +475,7 @@ class LiquidGlassIconButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         useBackdropShader: useBackdropShader,
         showShadow: false,
-        specular: 0.95,
+        specular: 1.05,
         child: Center(
           child: Icon(icon, size: iconSize, color: fg),
         ),
@@ -460,3 +488,60 @@ class LiquidGlassIconButton extends StatelessWidget {
     return btn;
   }
 }
+
+/// Shows a bottom sheet wrapped in an optical [LiquidGlassSurface] when Liquid
+/// Glass mode is enabled, and preserves the standard solid modal sheet in
+/// Classic mode.
+Future<T?> showLiquidGlassModalSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = false,
+  bool useSafeArea = false,
+  double borderRadius = 28,
+}) {
+  final c = context.colors;
+  final isLiquid = context.isLiquidGlass;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+
+  if (!isLiquid) {
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: isScrollControlled,
+      useSafeArea: useSafeArea,
+      backgroundColor: c.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(borderRadius)),
+      ),
+      builder: builder,
+    );
+  }
+
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: isScrollControlled,
+    useSafeArea: useSafeArea,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: isDark ? 0.56 : 0.34),
+    elevation: 0,
+    builder: (sheetCtx) {
+      final radius = BorderRadius.vertical(top: Radius.circular(borderRadius));
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: LiquidGlassSurface(
+          borderRadius: radius,
+          tintColor: isDark ? const Color(0xFF101218) : const Color(0xFFF9F9FC),
+          tintOpacity: isDark ? 0.58 : 0.72,
+          chromatic: 0.65,
+          specular: 1.15,
+          useBackdropShader: true,
+          showShadow: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: builder(sheetCtx),
+          ),
+        ),
+      );
+    },
+  );
+}
+
