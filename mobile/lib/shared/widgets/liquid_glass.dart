@@ -76,6 +76,7 @@ class LiquidGlassSurface extends StatefulWidget {
     this.padding,
     this.width,
     this.height,
+    this.globalRectOverride,
   });
 
   final Widget child;
@@ -83,16 +84,16 @@ class LiquidGlassSurface extends StatefulWidget {
   final Color? tintColor;
   final double? tintOpacity;
 
-  /// Overrides `LiquidGlassConfig.refraction` when provided (`0.0..1.0`).
+  /// Overrides `LiquidGlassConfig.refraction` when provided (`0.0..1.5`).
   final double? refraction;
 
-  /// Subtle RGB chromatic dispersion along the curved bevel (`0.0..1.0`).
+  /// Subtle RGB chromatic dispersion along the curved bevel (`0.0..1.5`).
   final double chromatic;
 
-  /// Convex lens magnification (`0.0..0.18`), boosted when dragging the nav lens.
+  /// Convex lens magnification (`0.0..0.45`), boosted when dragging the nav lens.
   final double magnify;
 
-  /// Specular rim highlight intensity (`0.0..1.5`).
+  /// Specular rim highlight intensity (`0.0..1.8`).
   final double specular;
 
   /// When true, applies the live GPU backdrop refraction shader on floating
@@ -104,6 +105,10 @@ class LiquidGlassSurface extends StatefulWidget {
   final EdgeInsetsGeometry? padding;
   final double? width;
   final double? height;
+
+  /// Optional exact global screen rect in logical pixels for zero-frame-lag
+  /// shader alignment on continuously animated lenses (e.g. sliding nav droplet).
+  final Rect? globalRectOverride;
 
   @override
   State<LiquidGlassSurface> createState() => _LiquidGlassSurfaceState();
@@ -126,7 +131,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
   }
 
   void _scheduleMeasure() {
-    if (_measurementScheduled) return;
+    if (_measurementScheduled || widget.globalRectOverride != null) return;
     _measurementScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _measurementScheduled = false;
@@ -152,14 +157,14 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     final dpr = MediaQuery.devicePixelRatioOf(context);
 
     final effectiveRefraction =
-        (widget.refraction ?? config.refraction).clamp(0.0, 1.0);
+        (widget.refraction ?? config.refraction).clamp(0.0, 1.5);
     final isClear = config.clarity == LiquidGlassClarity.clear;
 
     // Crystal-clear base tint — intentionally transparent, never muddy frosted.
     final baseTint = widget.tintColor ??
         (isDark ? const Color(0xFF121318) : const Color(0xFFFFFFFF));
     final defaultAlpha = isClear
-        ? (isDark ? 0.24 : 0.34)
+        ? (isDark ? 0.22 : 0.32)
         : (isDark ? 0.52 : 0.62);
     final alpha = (widget.tintOpacity ?? defaultAlpha).clamp(0.0, 0.90);
 
@@ -171,17 +176,18 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       _scheduleMeasure();
     }
 
-    final useShaderNow = canRunShader && _globalRect != null;
+    final activeRect = widget.globalRectOverride ?? _globalRect;
+    final useShaderNow = canRunShader && activeRect != null;
     final resolvedRadius = _effectiveCornerRadius(
       widget.borderRadius,
-      _globalRect?.size,
+      activeRect?.size,
     );
 
     Widget surface;
     if (useShaderNow) {
       final shader = LiquidGlassShaderCache.createShader();
       if (shader != null) {
-        final r = _globalRect!;
+        final r = activeRect;
         // Uniform indices 0..1 are auto-bound to uSize by Impeller.
         shader
           ..setFloat(2, r.left * dpr)
@@ -191,7 +197,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
           ..setFloat(6, resolvedRadius * dpr)
           ..setFloat(7, effectiveRefraction)
           ..setFloat(8, widget.chromatic * effectiveRefraction)
-          ..setFloat(9, widget.magnify.clamp(0.0, 0.22))
+          ..setFloat(9, widget.magnify.clamp(0.0, 0.45))
           ..setFloat(10, baseTint.r)
           ..setFloat(11, baseTint.g)
           ..setFloat(12, baseTint.b)
@@ -460,3 +466,60 @@ class LiquidGlassIconButton extends StatelessWidget {
     return btn;
   }
 }
+
+/// Shows a bottom sheet wrapped in an optical [LiquidGlassSurface] when Liquid
+/// Glass mode is enabled, and preserves the standard solid modal sheet in
+/// Classic mode.
+Future<T?> showLiquidGlassModalSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = false,
+  bool useSafeArea = false,
+  double borderRadius = 28,
+}) {
+  final c = context.colors;
+  final isLiquid = context.isLiquidGlass;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+
+  if (!isLiquid) {
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: isScrollControlled,
+      useSafeArea: useSafeArea,
+      backgroundColor: c.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(borderRadius)),
+      ),
+      builder: builder,
+    );
+  }
+
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: isScrollControlled,
+    useSafeArea: useSafeArea,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: isDark ? 0.56 : 0.34),
+    elevation: 0,
+    builder: (sheetCtx) {
+      final radius = BorderRadius.vertical(top: Radius.circular(borderRadius));
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: LiquidGlassSurface(
+          borderRadius: radius,
+          tintColor: isDark ? const Color(0xFF101218) : const Color(0xFFF9F9FC),
+          tintOpacity: isDark ? 0.58 : 0.72,
+          chromatic: 0.65,
+          specular: 1.15,
+          useBackdropShader: true,
+          showShadow: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: builder(sheetCtx),
+          ),
+        ),
+      );
+    },
+  );
+}
+

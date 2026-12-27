@@ -59,6 +59,9 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
   late final AnimationController _lensCtrl;
   late final AnimationController _barScaleCtrl;
 
+  final GlobalKey _barKey = GlobalKey();
+  Offset? _barGlobalOrigin;
+
   bool _isDragging = false;
   double _dragVelocityNorm = 0.0; // normalized tab-widths / sec
   int _lastHapticIndex = -1;
@@ -71,6 +74,18 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
 
   int get _clampedCurrent =>
       widget.currentIndex.clamp(0, math.max(0, widget.items.length - 1));
+
+  void _syncBarOrigin() {
+    final ro = _barKey.currentContext?.findRenderObject();
+    if (ro is RenderBox && ro.hasSize && ro.attached) {
+      final origin = ro.localToGlobal(Offset.zero);
+      if (_barGlobalOrigin == null ||
+          (_barGlobalOrigin!.dx - origin.dx).abs() > 0.5 ||
+          (_barGlobalOrigin!.dy - origin.dy).abs() > 0.5) {
+        _barGlobalOrigin = origin;
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -90,6 +105,9 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
       reverseDuration: const Duration(milliseconds: 240),
     );
     _lastHapticIndex = _clampedCurrent;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncBarOrigin();
+    });
   }
 
   @override
@@ -114,6 +132,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
     double velocity = 0.0,
     bool pulseLens = false,
   }) {
+    _syncBarOrigin();
     final target = index.clamp(0, widget.items.length - 1).toDouble();
     final reduceMotion = context.reduceMotion;
     if (reduceMotion) {
@@ -156,6 +175,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
 
   void _handleDragStart(DragStartDetails details, double innerWidth) {
     if (!widget.slidingEnabled || widget.items.length < 2) return;
+    _syncBarOrigin();
     _posCtrl.stop();
     setState(() {
       _isDragging = true;
@@ -241,6 +261,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final config = context.liquidGlass;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final count = widget.items.length;
     if (count == 0) return const SizedBox.shrink();
@@ -255,7 +276,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
         child: AnimatedBuilder(
           animation: Listenable.merge([_posCtrl, _lensCtrl, _barScaleCtrl]),
           builder: (context, _) {
-            final barScale = 1.0 + _barScaleCtrl.value * 0.026;
+            final barScale = 1.0 + _barScaleCtrl.value * 0.028;
             final lensLift = _lensCtrl.value;
             final pos = _posCtrl.value;
 
@@ -263,9 +284,9 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
             final speedFactor =
                 (_dragVelocityNorm.abs() / 6.0).clamp(0.0, 1.0);
             final stretchX =
-                1.0 + lensLift * 0.09 + (_isDragging ? speedFactor * 0.14 : 0.0);
+                1.0 + lensLift * 0.10 + (_isDragging ? speedFactor * 0.16 : 0.0);
             final stretchY =
-                1.0 + lensLift * 0.09 - (_isDragging ? speedFactor * 0.06 : 0.0);
+                1.0 + lensLift * 0.10 - (_isDragging ? speedFactor * 0.06 : 0.0);
 
             return Transform.scale(
               scale: barScale,
@@ -277,6 +298,24 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                   final slotWidth = innerWidth / count;
                   final pillHeight = barHeight - outerVerticalPad * 2;
                   final pillLeft = outerHorizontalPad + pos * slotWidth;
+
+                  final dropletLeft = pillLeft - 4;
+                  final dropletTop = outerVerticalPad - 4;
+                  final dropletW = slotWidth + 8;
+                  final dropletH = pillHeight + 8;
+
+                  // Zero-frame-lag global rect for the sliding optical droplet.
+                  final dropletGlobalRect = _barGlobalOrigin != null
+                      ? Rect.fromLTWH(
+                          _barGlobalOrigin!.dx + dropletLeft,
+                          _barGlobalOrigin!.dy + dropletTop,
+                          dropletW,
+                          dropletH,
+                        )
+                      : null;
+
+                  final dropletRefraction =
+                      (config.refraction * 1.35).clamp(0.25, 1.5);
 
                   return GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -292,15 +331,16 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                     onHorizontalDragCancel:
                         widget.slidingEnabled ? _handleDragCancel : null,
                     child: SizedBox(
+                      key: _barKey,
                       height: barHeight,
                       child: LiquidGlassSurface(
                         borderRadius: BorderRadius.circular(999),
                         tintColor: isDark
                             ? const Color(0xFF14151B)
                             : const Color(0xFFF7F7FA),
-                        tintOpacity: isDark ? 0.28 : 0.42,
-                        chromatic: 0.45,
-                        specular: 1.05,
+                        tintOpacity: isDark ? 0.24 : 0.38,
+                        chromatic: 0.65,
+                        specular: 1.15,
                         useBackdropShader: true,
                         showShadow: true,
                         child: Stack(
@@ -315,7 +355,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                                 height: pillHeight,
                                 child: IgnorePointer(
                                   child: Opacity(
-                                    opacity: (1.0 - lensLift * 0.85)
+                                    opacity: (1.0 - lensLift * 0.88)
                                         .clamp(0.0, 1.0),
                                     child: _RestingGlassPlatter(
                                       isDark: isDark,
@@ -355,10 +395,10 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                             // Active morphing refracting liquid droplet (sits above icons during slide!)
                             if (lensLift > 0.02)
                               Positioned(
-                                left: pillLeft - 3,
-                                top: outerVerticalPad - 3,
-                                width: slotWidth + 6,
-                                height: pillHeight + 6,
+                                left: dropletLeft,
+                                top: dropletTop,
+                                width: dropletW,
+                                height: dropletH,
                                 child: IgnorePointer(
                                   child: Transform(
                                     alignment: Alignment.center,
@@ -372,14 +412,13 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
                                       child: LiquidGlassSurface(
                                         borderRadius:
                                             BorderRadius.circular(999),
-                                        tintColor: isDark
-                                            ? Colors.white
-                                            : Colors.white,
-                                        tintOpacity: isDark ? 0.07 : 0.14,
-                                        refraction: 1.0,
-                                        chromatic: 1.0,
-                                        magnify: 0.16 * lensLift,
-                                        specular: 1.45,
+                                        globalRectOverride: dropletGlobalRect,
+                                        tintColor: Colors.white,
+                                        tintOpacity: isDark ? 0.04 : 0.08,
+                                        refraction: dropletRefraction,
+                                        chromatic: 1.35,
+                                        magnify: 0.34 * lensLift,
+                                        specular: 1.65,
                                         useBackdropShader: true,
                                         showShadow: false,
                                         child: const SizedBox.expand(),
