@@ -25,6 +25,10 @@ on:
         default: false
         type: boolean
 
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   prepare-release:
     permissions:
@@ -70,7 +74,8 @@ jobs:
           fi
 
   publish-android:
-    needs: [prepare-release]
+    needs: [prepare-release, publish-desktop]
+    if: ${{ !cancelled() && needs.prepare-release.result == 'success' }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
