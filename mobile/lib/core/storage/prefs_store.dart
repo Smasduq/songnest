@@ -17,16 +17,19 @@ class SavedPlayback {
     required this.trackId,
     required this.positionSeconds,
     required this.song,
+    this.wasPlaying = false,
   });
 
   final String trackId;
   final double positionSeconds;
   final Song song;
+  final bool wasPlaying;
 
   Map<String, dynamic> toJson() => {
         'trackId': trackId,
         'position': positionSeconds,
         'song': song.toJson(includeStreamUrl: false),
+        'wasPlaying': wasPlaying,
       };
 
   static SavedPlayback? tryFromJson(dynamic raw) {
@@ -44,6 +47,7 @@ class SavedPlayback {
       trackId: trackId,
       positionSeconds: pos.toDouble(),
       song: song,
+      wasPlaying: raw['wasPlaying'] == true,
     );
   }
 }

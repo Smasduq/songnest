@@ -351,6 +351,7 @@ class PlayerController extends Notifier<PlayerState> {
         unawaited(_loadAt(
           state.queue.length + libIdx,
           startAt: Duration(milliseconds: (clampSec * 1000).round()),
+          autoPlay: saved.wasPlaying,
         ));
         return;
       }
@@ -359,6 +360,7 @@ class PlayerController extends Notifier<PlayerState> {
     final dz = saved.song.deezerId ?? dzOf(saved.song);
     if (dz == null) return;
     _restoreAttempted = true;
+    if (!saved.wasPlaying) return;
     unawaited(
       playDz(
         dz,
@@ -934,12 +936,17 @@ class PlayerController extends Notifier<PlayerState> {
               trackId: track.id,
               positionSeconds: _engine.position.inMilliseconds / 1000.0,
               song: track,
+              wasPlaying: _engine.isPlaying,
             ),
           ),
     );
   }
 
-  Future<void> _loadAt(int idx, {Duration startAt = Duration.zero}) async {
+  Future<void> _loadAt(
+    int idx, {
+    Duration startAt = Duration.zero,
+    bool autoPlay = true,
+  }) async {
     ++_generation;
     final all = state.combined;
     if (idx < 0 || idx >= all.length) {
@@ -976,15 +983,19 @@ class PlayerController extends Notifier<PlayerState> {
       index: idx,
       clearError: true,
       playbackStarted: true,
-      buffering: !track.id.startsWith('db-'),
+      buffering: autoPlay && !track.id.startsWith('db-'),
     );
     ref.read(playbackTimeProvider.notifier).update(
           position: startAt,
           duration: Duration(seconds: track.duration),
         );
     persistPlaybackPosition(force: true);
-    unawaited(ref.read(playlistsProvider.notifier).recordPlayed(track));
-    await _engine.loadAndPlay(track, startAt: startAt);
+    if (autoPlay) {
+      unawaited(ref.read(playlistsProvider.notifier).recordPlayed(track));
+      await _engine.loadAndPlay(track, startAt: startAt);
+    } else {
+      await _engine.loadOnly(track, startAt: startAt);
+    }
     _pruneTransient();
   }
 

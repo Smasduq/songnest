@@ -24,6 +24,7 @@ abstract class AudioEngine {
   int? get androidAudioSessionId;
 
   Future<void> loadAndPlay(Song track, {Duration startAt = Duration.zero});
+  Future<void> loadOnly(Song track, {Duration startAt = Duration.zero});
   Future<void> play();
   Future<void> pause();
   Future<void> stop();
@@ -67,7 +68,7 @@ class SongnestAudioHandler extends BaseAudioHandler
         androidNotificationChannelId: 'com.songnest.app.playback',
         androidNotificationChannelName: 'Songnest Playback',
         androidNotificationOngoing: false,
-        androidStopForegroundOnPause: true,
+        androidStopForegroundOnPause: false,
       ),
     );
     // Pause when headphones disconnect (becoming noisy).
@@ -232,6 +233,44 @@ class SongnestAudioHandler extends BaseAudioHandler
   }
 
   @override
+  Future<void> loadOnly(
+    Song track, {
+    Duration startAt = Duration.zero,
+  }) async {
+    mediaItem.add(
+      MediaItem(
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        duration: track.duration > 0 ? Duration(seconds: track.duration) : null,
+        artUri:
+            track.coverUrl.isNotEmpty ? Uri.tryParse(track.coverUrl) : null,
+      ),
+    );
+    try {
+      if (track.streamUrl.startsWith('file://')) {
+        await _player.setFilePath(
+          track.streamUrl.substring(7),
+          initialPosition: startAt,
+        );
+      } else if (track.streamUrl.startsWith('/')) {
+        await _player.setFilePath(track.streamUrl, initialPosition: startAt);
+      } else {
+        await _player.setUrl(
+          track.streamUrl,
+          headers: track.streamHeaders.isNotEmpty ? track.streamHeaders : null,
+          initialPosition: startAt,
+        );
+      }
+    } on PlayerInterruptedException {
+      // Rapid track switch interrupted loading; not an error.
+    } catch (e) {
+      if (!_errorCtrl.isClosed) _errorCtrl.add(e.toString());
+    }
+  }
+
+  @override
   Future<void> play() => _player.play();
 
   @override
@@ -382,6 +421,33 @@ class DirectJustAudioEngine implements AudioEngine {
   }
 
   @override
+  Future<void> loadOnly(
+    Song track, {
+    Duration startAt = Duration.zero,
+  }) async {
+    try {
+      if (track.streamUrl.startsWith('file://')) {
+        await _player.setFilePath(
+          track.streamUrl.substring(7),
+          initialPosition: startAt,
+        );
+      } else if (track.streamUrl.startsWith('/')) {
+        await _player.setFilePath(track.streamUrl, initialPosition: startAt);
+      } else {
+        await _player.setUrl(
+          track.streamUrl,
+          headers: track.streamHeaders.isNotEmpty ? track.streamHeaders : null,
+          initialPosition: startAt,
+        );
+      }
+    } on PlayerInterruptedException {
+      // ignored
+    } catch (e) {
+      if (!_errorCtrl.isClosed) _errorCtrl.add(e.toString());
+    }
+  }
+
+  @override
   Future<void> play() => _player.play();
   @override
   Future<void> pause() => _player.pause();
@@ -475,6 +541,19 @@ class FakeAudioEngine implements AudioEngine {
     _durationCtrl.add(_duration);
     _positionCtrl.add(_position);
     _playingCtrl.add(true);
+    _bufferingCtrl.add(false);
+  }
+
+  @override
+  Future<void> loadOnly(
+    Song track, {
+    Duration startAt = Duration.zero,
+  }) async {
+    lastLoaded = track;
+    _position = startAt;
+    _duration = Duration(seconds: track.duration > 0 ? track.duration : 180);
+    _durationCtrl.add(_duration);
+    _positionCtrl.add(_position);
     _bufferingCtrl.add(false);
   }
 
