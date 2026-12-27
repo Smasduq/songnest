@@ -10,6 +10,7 @@ import '../../core/storage/prefs_store.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/glass_container.dart';
+import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/playful_motion.dart';
 import '../../shared/widgets/playlist_mosaic.dart';
 import '../../shared/widgets/skeleton_card.dart';
@@ -160,19 +161,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         children: [
           const DownloaderHealthBanner(),
 
-          // Centered SpotifyUIApp Brand Header + Search / Settings actions
+          // Centered Brand Header + Settings action (Search lives in bottom nav & Library)
           Row(
             children: [
-              IconButton(
-                onPressed: () => navCtrl.go(AppPage.search),
-                tooltip: 'Search',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  Icons.search_rounded,
-                  size: 25,
-                  color: c.foreground,
-                ),
-              ),
+              const SizedBox(width: 40),
               Expanded(
                 child: GestureDetector(
                   onTap: () => navCtrl.go(AppPage.account),
@@ -194,15 +186,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               ),
-              IconButton(
+              LiquidGlassIconButton(
                 onPressed: navCtrl.openSettings,
                 tooltip: 'Settings',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  Icons.settings_rounded,
-                  size: 24,
-                  color: c.foreground,
-                ),
+                icon: Icons.settings_rounded,
+                iconSize: 21,
+                iconColor: c.foreground,
               ),
             ],
           ),
@@ -369,68 +358,164 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    final id = await showCreatePlaylistDialog(context, ref);
-                    if (id != null && id > 0) navCtrl.openLocalPlaylist(id);
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: c.foreground,
-                    side: BorderSide(color: c.border),
-                    shape: const StadiumBorder(),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 10,
-                    ),
-                  ),
-                  icon: Icon(
-                    Icons.add_circle_rounded,
-                    size: 18,
-                    color: c.primary,
-                  ),
-                  label: const Text(
-                    'New Playlist',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'Roboto',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+                child: context.isLiquidGlass
+                    ? BouncyTap(
+                        haptic: true,
+                        onTap: () async {
+                          final id =
+                              await showCreatePlaylistDialog(context, ref);
+                          if (id != null && id > 0) {
+                            navCtrl.openLocalPlaylist(id);
+                          }
+                        },
+                        child: LiquidGlassSurface(
+                          borderRadius: BorderRadius.circular(999),
+                          useBackdropShader: false,
+                          showShadow: false,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.add_circle_rounded,
+                                size: 18,
+                                color: c.primary,
+                              ),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Text(
+                                  'New Playlist',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.foreground,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : OutlinedButton.icon(
+                        onPressed: () async {
+                          final id =
+                              await showCreatePlaylistDialog(context, ref);
+                          if (id != null && id > 0) {
+                            navCtrl.openLocalPlaylist(id);
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: c.foreground,
+                          side: BorderSide(color: c.border),
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                        ),
+                        icon: Icon(
+                          Icons.add_circle_rounded,
+                          size: 18,
+                          color: c.primary,
+                        ),
+                        label: const Text(
+                          'New Playlist',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Roboto',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    final id = await showSpotifyImportSheet(context, ref);
-                    if (id != null && id > 0) navCtrl.openLocalPlaylist(id);
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: c.foreground,
-                    side: BorderSide(color: c.primary.withValues(alpha: 0.6)),
-                    shape: const StadiumBorder(),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 10,
-                    ),
-                  ),
-                  icon: Icon(
-                    Icons.link_rounded,
-                    size: 18,
-                    color: c.primary,
-                  ),
-                  label: const Text(
-                    'Auto-Pull Playlist',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+                child: context.isLiquidGlass
+                    ? BouncyTap(
+                        haptic: true,
+                        onTap: () async {
+                          final id =
+                              await showSpotifyImportSheet(context, ref);
+                          if (id != null && id > 0) {
+                            navCtrl.openLocalPlaylist(id);
+                          }
+                        },
+                        child: LiquidGlassSurface(
+                          borderRadius: BorderRadius.circular(999),
+                          tintColor: c.primary,
+                          tintOpacity: 0.14,
+                          useBackdropShader: false,
+                          showShadow: false,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.link_rounded,
+                                size: 18,
+                                color: c.primary,
+                              ),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Text(
+                                  'Auto-Pull Playlist',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.foreground,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : OutlinedButton.icon(
+                        onPressed: () async {
+                          final id =
+                              await showSpotifyImportSheet(context, ref);
+                          if (id != null && id > 0) {
+                            navCtrl.openLocalPlaylist(id);
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: c.foreground,
+                          side: BorderSide(
+                            color: c.primary.withValues(alpha: 0.6),
+                          ),
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                        ),
+                        icon: Icon(
+                          Icons.link_rounded,
+                          size: 18,
+                          color: c.primary,
+                        ),
+                        label: const Text(
+                          'Auto-Pull Playlist',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
               ),
             ],
           ),

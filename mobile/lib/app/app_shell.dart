@@ -32,6 +32,8 @@ import '../features/updates/updates_screen.dart';
 import '../features/updates/updates_service.dart';
 import '../features/widgets/widget_studio_screen.dart';
 import '../shared/widgets/glass_container.dart';
+import '../shared/widgets/liquid_glass.dart';
+import '../shared/widgets/liquid_glass_bottom_nav.dart';
 import 'navigation_controller.dart';
 import 'providers.dart';
 import 'toast_host.dart';
@@ -261,16 +263,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                                   child: const SongnestLogoMark(size: 32),
                                 )
                               else
-                                IconButton(
+                                LiquidGlassIconButton(
                                   onPressed: () => nav.canGoBack
                                       ? navCtrl.back()
                                       : navCtrl.go(AppPage.home),
                                   tooltip: 'Back',
-                                  icon: Icon(
-                                    Icons.arrow_back_rounded,
-                                    size: 24,
-                                    color: c.foreground,
-                                  ),
+                                  icon: Icons.arrow_back_rounded,
+                                  iconSize: 22,
+                                  iconColor: c.foreground,
                                 ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -287,36 +287,32 @@ class _AppShellState extends ConsumerState<AppShell> {
                                 ),
                               ),
                               if (nav.currentPage == AppPage.library) ...[
-                                IconButton(
+                                LiquidGlassIconButton(
                                   onPressed: () {
                                     navCtrl.go(AppPage.search);
                                     Future.microtask(_searchFocus.requestFocus);
                                   },
                                   tooltip: 'Search',
-                                  icon: Icon(
-                                    Icons.search_rounded,
-                                    size: 25,
-                                    color: c.foreground,
-                                  ),
+                                  icon: Icons.search_rounded,
+                                  iconSize: 22,
+                                  iconColor: c.foreground,
                                 ),
-                                IconButton(
+                                const SizedBox(width: 6),
+                                LiquidGlassIconButton(
                                   onPressed: () => _openCreateSheet(context),
                                   tooltip: 'Create or import',
-                                  icon: Icon(
-                                    Icons.add_circle_rounded,
-                                    size: 26,
-                                    color: c.foreground,
-                                  ),
+                                  icon: Icons.add_rounded,
+                                  iconSize: 23,
+                                  iconColor: c.foreground,
                                 ),
+                                const SizedBox(width: 6),
                               ],
-                              IconButton(
+                              LiquidGlassIconButton(
                                 onPressed: navCtrl.openSettings,
                                 tooltip: 'Settings',
-                                icon: Icon(
-                                  Icons.settings_rounded,
-                                  size: 23,
-                                  color: c.mutedForeground,
-                                ),
+                                icon: Icons.settings_rounded,
+                                iconSize: 21,
+                                iconColor: c.mutedForeground,
                               ),
                             ],
                           ),
@@ -338,43 +334,58 @@ class _AppShellState extends ConsumerState<AppShell> {
                       MiniPlayer(
                         onOpen: () => navCtrl.openNowPlaying(),
                       ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 6, 18, 2),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).brightness == Brightness.dark
-                                  ? const Color(0xFF0A0A0D).withValues(alpha: 0.72)
-                                  : const Color(0xFFF2F2F5).withValues(alpha: 0.84),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: c.foreground.withValues(alpha: 0.14),
-                                width: 1.0,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.42),
-                                  blurRadius: 20,
-                                  offset: const Offset(0, 8),
+                    if (context.isLiquidGlass)
+                      _buildLiquidGlassNav(
+                        context: context,
+                        current: nav.currentPage,
+                        onNavigate: (page) {
+                          if (page != AppPage.search) {
+                            _searchFocus.unfocus();
+                          }
+                          navCtrl.go(page);
+                        },
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 6, 18, 2),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? const Color(0xFF0A0A0D)
+                                        .withValues(alpha: 0.72)
+                                    : const Color(0xFFF2F2F5)
+                                        .withValues(alpha: 0.84),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: c.foreground.withValues(alpha: 0.14),
+                                  width: 1.0,
                                 ),
-                              ],
-                            ),
-                            child: _MobileNav(
-                              current: nav.currentPage,
-                              onNavigate: (page) {
-                                if (page != AppPage.search) {
-                                  _searchFocus.unfocus();
-                                }
-                                navCtrl.go(page);
-                              },
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.42),
+                                    blurRadius: 20,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
+                              ),
+                              child: _MobileNav(
+                                current: nav.currentPage,
+                                onNavigate: (page) {
+                                  if (page != AppPage.search) {
+                                    _searchFocus.unfocus();
+                                  }
+                                  navCtrl.go(page);
+                                },
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -435,6 +446,48 @@ class _AppShellState extends ConsumerState<AppShell> {
           ],
         ),
       ),
+    );
+  }
+
+  static const List<LiquidNavTab> _navTabs = [
+    LiquidNavTab(
+      id: AppPage.home,
+      label: 'Home',
+      icon: Icons.home_filled,
+      activeIcon: Icons.home_filled,
+    ),
+    LiquidNavTab(
+      id: AppPage.liked,
+      label: 'Liked',
+      icon: Icons.favorite,
+      activeIcon: Icons.favorite,
+    ),
+    LiquidNavTab(
+      id: AppPage.search,
+      label: 'Search',
+      icon: Icons.search_rounded,
+      activeIcon: Icons.search_rounded,
+      thickenStroke: true,
+    ),
+    LiquidNavTab(
+      id: AppPage.library,
+      label: 'Library',
+      icon: Icons.library_music,
+      activeIcon: Icons.library_music,
+    ),
+  ];
+
+  Widget _buildLiquidGlassNav({
+    required BuildContext context,
+    required AppPage current,
+    required ValueChanged<AppPage> onNavigate,
+  }) {
+    final idx = _navTabs.indexWhere((t) => t.id == current);
+    return LiquidGlassBottomNav(
+      items: _navTabs,
+      currentIndex: idx < 0 ? 0 : idx,
+      slidingEnabled: context.liquidGlass.slidingNavBar,
+      onSelectIndex: (i) => onNavigate(_navTabs[i].id as AppPage),
     );
   }
 
@@ -536,8 +589,81 @@ class _AppShellState extends ConsumerState<AppShell> {
     final searchCtrl = ref.read(searchControllerProvider.notifier);
     final query = ref.watch(searchControllerProvider.select((s) => s.query));
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isLiquid = context.isLiquidGlass;
     final barBg = isDark ? const Color(0xFFFFFFFF) : c.foreground;
-    final barFg = isDark ? const Color(0xFF121212) : c.background;
+    final barFg = isLiquid
+        ? c.foreground
+        : (isDark ? const Color(0xFF121212) : c.background);
+
+    final row = Row(
+      children: [
+        Icon(
+          Icons.search_rounded,
+          size: 22,
+          color: isLiquid ? c.mutedForeground : barFg,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: TextField(
+            controller: _searchCtrl,
+            focusNode: _searchFocus,
+            textInputAction: TextInputAction.search,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: barFg,
+            ),
+            cursorColor: isLiquid ? c.primary : barFg,
+            decoration: InputDecoration(
+              hintText: 'What do you want to listen to?',
+              hintStyle: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: (isLiquid ? c.mutedForeground : barFg)
+                    .withValues(alpha: 0.78),
+              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+              isDense: true,
+              contentPadding: EdgeInsets.zero,
+            ),
+            onChanged: searchCtrl.setQuery,
+            onSubmitted: (_) {
+              _searchFocus.unfocus();
+              searchCtrl.runSearch();
+            },
+          ),
+        ),
+        if (query.isNotEmpty)
+          IconButton(
+            onPressed: () {
+              _searchCtrl.clear();
+              searchCtrl.clear();
+            },
+            tooltip: 'Clear search',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(
+              Icons.close_rounded,
+              size: 22,
+              color: barFg,
+            ),
+          ),
+      ],
+    );
+
+    if (isLiquid) {
+      return Center(
+        child: LiquidGlassSurface(
+          height: 44,
+          borderRadius: BorderRadius.circular(999),
+          useBackdropShader: false,
+          showShadow: false,
+          padding: const EdgeInsets.only(left: 14, right: 6),
+          child: row,
+        ),
+      );
+    }
 
     return Center(
       child: Container(
@@ -547,61 +673,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           color: barBg,
           borderRadius: BorderRadius.circular(6),
         ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.search_rounded,
-              size: 24,
-              color: barFg,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: _searchCtrl,
-                focusNode: _searchFocus,
-                textInputAction: TextInputAction.search,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: barFg,
-                ),
-                cursorColor: barFg,
-                decoration: InputDecoration(
-                  hintText: 'What do you want to listen to?',
-                  hintStyle: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: barFg.withValues(alpha: 0.70),
-                  ),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  filled: false,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                ),
-                onChanged: searchCtrl.setQuery,
-                onSubmitted: (_) {
-                  _searchFocus.unfocus();
-                  searchCtrl.runSearch();
-                },
-              ),
-            ),
-            if (query.isNotEmpty)
-              IconButton(
-                onPressed: () {
-                  _searchCtrl.clear();
-                  searchCtrl.clear();
-                },
-                tooltip: 'Clear search',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  Icons.close_rounded,
-                  size: 22,
-                  color: barFg,
-                ),
-              ),
-          ],
-        ),
+        child: row,
       ),
     );
   }
@@ -715,6 +787,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           activeTrackId: activeId,
           playing: player.playing,
           onPlaySong: playerCtrl.playSong,
+          onPlayTracks: playerCtrl.playTrackList,
           onAddToQueue: playerCtrl.addToQueue,
         );
       case AppPage.liked:

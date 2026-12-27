@@ -162,8 +162,152 @@ enum SongnestFont {
   }
 }
 
+/// Selectable UI surface material system for Songnest Android.
+/// - `classic`: Original Spotify Noir solid & subtle frosted chrome.
+/// - `liquidGlass`: Apple iOS 26-inspired optical refractive glass & sliding nav.
+enum SongnestSurfaceStyle {
+  classic(
+    storageKey: 'classic',
+    label: 'Classic',
+    subtitle: 'Original solid Noir chrome',
+  ),
+  liquidGlass(
+    storageKey: 'liquid_glass',
+    label: 'Liquid Glass',
+    subtitle: 'Refractive glass & sliding nav',
+  );
+
+  const SongnestSurfaceStyle({
+    required this.storageKey,
+    required this.label,
+    required this.subtitle,
+  });
+
+  final String storageKey;
+  final String label;
+  final String subtitle;
+
+  static SongnestSurfaceStyle fromStorage(String? raw) {
+    for (final s in values) {
+      if (s.storageKey == raw) return s;
+    }
+    return SongnestSurfaceStyle.liquidGlass;
+  }
+}
+
+/// Optical tint clarity for Liquid Glass surfaces.
+enum LiquidGlassClarity {
+  clear(storageKey: 'clear', label: 'Clear'),
+  tinted(storageKey: 'tinted', label: 'Tinted');
+
+  const LiquidGlassClarity({
+    required this.storageKey,
+    required this.label,
+  });
+
+  final String storageKey;
+  final String label;
+
+  static LiquidGlassClarity fromStorage(String? raw) {
+    for (final c in values) {
+      if (c.storageKey == raw) return c;
+    }
+    return LiquidGlassClarity.clear;
+  }
+}
+
+/// User-configurable Apple Liquid Glass rendering & interaction settings.
+@immutable
+class LiquidGlassConfig {
+  const LiquidGlassConfig({
+    this.style = SongnestSurfaceStyle.liquidGlass,
+    this.clarity = LiquidGlassClarity.clear,
+    this.refraction = 0.72,
+    this.gpuRefraction = true,
+    this.slidingNavBar = true,
+  });
+
+  static const LiquidGlassConfig defaults = LiquidGlassConfig();
+  static const LiquidGlassConfig classicDefaults = LiquidGlassConfig(
+    style: SongnestSurfaceStyle.classic,
+  );
+
+  final SongnestSurfaceStyle style;
+  final LiquidGlassClarity clarity;
+
+  /// Refraction & specular intensity in `0.0..1.0`.
+  final double refraction;
+
+  /// Whether to use the precompiled Impeller fragment shader for live backdrop
+  /// optical refraction on floating chrome (automatically falls back to Lite
+  /// Optical Glass when false or unsupported by the renderer).
+  final bool gpuRefraction;
+
+  /// Enables touch-and-slide tab switching with a morphing glass droplet.
+  final bool slidingNavBar;
+
+  bool get isLiquidGlass => style == SongnestSurfaceStyle.liquidGlass;
+
+  LiquidGlassConfig copyWith({
+    SongnestSurfaceStyle? style,
+    LiquidGlassClarity? clarity,
+    double? refraction,
+    bool? gpuRefraction,
+    bool? slidingNavBar,
+  }) {
+    return LiquidGlassConfig(
+      style: style ?? this.style,
+      clarity: clarity ?? this.clarity,
+      refraction: (refraction ?? this.refraction).clamp(0.0, 1.0),
+      gpuRefraction: gpuRefraction ?? this.gpuRefraction,
+      slidingNavBar: slidingNavBar ?? this.slidingNavBar,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'style': style.storageKey,
+        'clarity': clarity.storageKey,
+        'refraction': refraction,
+        'gpuRefraction': gpuRefraction,
+        'slidingNavBar': slidingNavBar,
+      };
+
+  static LiquidGlassConfig fromJson(Map<String, dynamic> json) {
+    final rawRef = json['refraction'];
+    final refraction = rawRef is num && rawRef.isFinite
+        ? rawRef.toDouble().clamp(0.0, 1.0)
+        : defaults.refraction;
+    return LiquidGlassConfig(
+      style: SongnestSurfaceStyle.fromStorage(json['style'] as String?),
+      clarity: LiquidGlassClarity.fromStorage(json['clarity'] as String?),
+      refraction: refraction,
+      gpuRefraction: json['gpuRefraction'] is bool
+          ? json['gpuRefraction'] as bool
+          : defaults.gpuRefraction,
+      slidingNavBar: json['slidingNavBar'] is bool
+          ? json['slidingNavBar'] as bool
+          : defaults.slidingNavBar,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LiquidGlassConfig &&
+          other.style == style &&
+          other.clarity == clarity &&
+          other.refraction == refraction &&
+          other.gpuRefraction == gpuRefraction &&
+          other.slidingNavBar == slidingNavBar;
+
+  @override
+  int get hashCode =>
+      Object.hash(style, clarity, refraction, gpuRefraction, slidingNavBar);
+}
+
 /// Songnest design tokens supporting Pure Platinum Noir + Classic OKLCH +
-/// vibrant palettes + desaturated Noir artwork wash + playful motion flag.
+/// vibrant palettes + desaturated Noir artwork wash + playful motion flag +
+/// Liquid Glass optical surface configuration.
 @immutable
 class SongnestColors extends ThemeExtension<SongnestColors> {
   const SongnestColors({
@@ -182,6 +326,7 @@ class SongnestColors extends ThemeExtension<SongnestColors> {
     required this.subtleFill,
     this.artworkTint,
     this.playfulMotion = true,
+    this.liquidGlass = LiquidGlassConfig.defaults,
   });
 
   final Color background;
@@ -202,6 +347,7 @@ class SongnestColors extends ThemeExtension<SongnestColors> {
   /// player without overpowering Pure Platinum primary controls.
   final Color? artworkTint;
   final bool playfulMotion;
+  final LiquidGlassConfig liquidGlass;
 
   static const SongnestColors noirDark = SongnestColors(
     background: Color(0xFF000000),
@@ -290,6 +436,7 @@ class SongnestColors extends ThemeExtension<SongnestColors> {
     Color? dynamicAccent,
     bool playfulMotion = true,
     bool amoledMode = false,
+    LiquidGlassConfig liquidGlass = LiquidGlassConfig.defaults,
   }) {
     final isDark = brightness == Brightness.dark;
     SongnestColors base = switch (palette) {
@@ -640,7 +787,10 @@ class SongnestColors extends ThemeExtension<SongnestColors> {
       }
     }
 
-    return base.copyWith(playfulMotion: playfulMotion);
+    return base.copyWith(
+      playfulMotion: playfulMotion,
+      liquidGlass: liquidGlass,
+    );
   }
 
   static Color _noirArtworkWash(Color c, {required bool isDark}) {
@@ -678,6 +828,7 @@ class SongnestColors extends ThemeExtension<SongnestColors> {
     Color? subtleFill,
     Color? artworkTint,
     bool? playfulMotion,
+    LiquidGlassConfig? liquidGlass,
   }) {
     return SongnestColors(
       background: background ?? this.background,
@@ -696,6 +847,7 @@ class SongnestColors extends ThemeExtension<SongnestColors> {
       subtleFill: subtleFill ?? this.subtleFill,
       artworkTint: artworkTint ?? this.artworkTint,
       playfulMotion: playfulMotion ?? this.playfulMotion,
+      liquidGlass: liquidGlass ?? this.liquidGlass,
     );
   }
 
@@ -720,6 +872,7 @@ class SongnestColors extends ThemeExtension<SongnestColors> {
       subtleFill: Color.lerp(subtleFill, other.subtleFill, t)!,
       artworkTint: Color.lerp(artworkTint, other.artworkTint, t),
       playfulMotion: t < 0.5 ? playfulMotion : other.playfulMotion,
+      liquidGlass: t < 0.5 ? liquidGlass : other.liquidGlass,
     );
   }
 }
@@ -731,6 +884,7 @@ class SongnestTheme {
     Color? dynamicPrimary,
     Color? dynamicAccent,
     bool playfulMotion = true,
+    LiquidGlassConfig liquidGlass = LiquidGlassConfig.defaults,
   }) =>
       _build(
         Brightness.light,
@@ -740,6 +894,7 @@ class SongnestTheme {
           dynamicPrimary: dynamicPrimary,
           dynamicAccent: dynamicAccent,
           playfulMotion: playfulMotion,
+          liquidGlass: liquidGlass,
         ),
         fontFamily: font.fontFamily,
       );
@@ -751,6 +906,7 @@ class SongnestTheme {
     Color? dynamicAccent,
     bool playfulMotion = true,
     bool amoled = false,
+    LiquidGlassConfig liquidGlass = LiquidGlassConfig.defaults,
   }) =>
       _build(
         Brightness.dark,
@@ -761,6 +917,7 @@ class SongnestTheme {
           dynamicAccent: dynamicAccent,
           playfulMotion: playfulMotion,
           amoledMode: amoled,
+          liquidGlass: liquidGlass,
         ),
         fontFamily: font.fontFamily,
       );
@@ -896,4 +1053,8 @@ extension SongnestThemeX on BuildContext {
   bool get reduceMotion => MediaQuery.maybeDisableAnimationsOf(this) ?? false;
 
   bool get playfulMotion => colors.playfulMotion && !reduceMotion;
+
+  LiquidGlassConfig get liquidGlass => colors.liquidGlass;
+
+  bool get isLiquidGlass => colors.liquidGlass.isLiquidGlass;
 }

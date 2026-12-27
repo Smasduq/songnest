@@ -8,6 +8,7 @@ import '../../app/toast_controller.dart';
 import '../../core/local/storage_manager.dart';
 import '../../core/storage/prefs_store.dart';
 import '../../core/theme/songnest_theme.dart';
+import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/playful_motion.dart';
 import '../account/user_profile.dart';
 import '../player/player_controller.dart';
@@ -132,6 +133,8 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
     final appUpdate = ref.watch(appUpdateProvider);
     final dynamicAccent = ref.watch(dynamicArtworkAccentProvider);
     final playfulMotion = ref.watch(playfulMotionProvider);
+    final liquidGlass = ref.watch(liquidGlassConfigProvider);
+    final liquidGlassCtrl = ref.read(liquidGlassConfigProvider.notifier);
     final autoplayRadio = ref.watch(autoplayRadioProvider);
     final widgetConfig = ref.watch(homeWidgetConfigProvider);
     final backendMode = ref.watch(backendModeProvider);
@@ -152,13 +155,12 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                IconButton(
+                LiquidGlassIconButton(
                   onPressed: widget.onClose,
                   tooltip: 'Close settings',
-                  icon: Icon(
-                    LucideIcons.chevronLeft,
-                    color: c.mutedForeground,
-                  ),
+                  icon: LucideIcons.chevronLeft,
+                  iconSize: 20,
+                  iconColor: c.foreground,
                 ),
                 Text(
                   'SETTINGS',
@@ -502,6 +504,151 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                         ),
                       );
                     },
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Icon(
+                      LucideIcons.droplets,
+                      size: 14,
+                      color: c.mutedForeground,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'INTERFACE STYLE',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 2.0,
+                        color: c.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    for (var i = 0;
+                        i < SongnestSurfaceStyle.values.length;
+                        i++) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Expanded(
+                        child: _SurfaceStyleCard(
+                          style: SongnestSurfaceStyle.values[i],
+                          selected:
+                              liquidGlass.style == SongnestSurfaceStyle.values[i],
+                          onTap: () => liquidGlassCtrl
+                              .setStyle(SongnestSurfaceStyle.values[i]),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                AnimatedCrossFade(
+                  duration: const Duration(milliseconds: 200),
+                  crossFadeState: liquidGlass.isLiquidGlass
+                      ? CrossFadeState.showFirst
+                      : CrossFadeState.showSecond,
+                  secondChild: const SizedBox.shrink(),
+                  firstChild: Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: c.subtleFill,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: c.border.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'GLASS CLARITY',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.8,
+                              color: c.mutedForeground,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              for (var i = 0;
+                                  i < LiquidGlassClarity.values.length;
+                                  i++) ...[
+                                if (i > 0) const SizedBox(width: 8),
+                                Expanded(
+                                  child: _GlassChoiceChip(
+                                    label: LiquidGlassClarity.values[i].label,
+                                    selected: liquidGlass.clarity ==
+                                        LiquidGlassClarity.values[i],
+                                    onTap: () => liquidGlassCtrl.setClarity(
+                                      LiquidGlassClarity.values[i],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'OPTICAL REFRACTION',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.8,
+                              color: c.mutedForeground,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              for (final preset in const [
+                                (label: 'Subtle', value: 0.35),
+                                (label: 'Balanced', value: 0.72),
+                                (label: 'Vivid', value: 1.0),
+                              ]) ...[
+                                if (preset.label != 'Subtle')
+                                  const SizedBox(width: 8),
+                                Expanded(
+                                  child: _GlassChoiceChip(
+                                    label: preset.label,
+                                    selected: (liquidGlass.refraction -
+                                                preset.value)
+                                            .abs() <
+                                        0.15,
+                                    onTap: () => liquidGlassCtrl
+                                        .setRefraction(preset.value),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          _SettingsSwitchTile(
+                            icon: LucideIcons.sparkles,
+                            label: 'GPU optical refraction',
+                            subtitle:
+                                'Live lens refraction on floating chrome (turn off for Lite Glass)',
+                            value: liquidGlass.gpuRefraction,
+                            onChanged: liquidGlassCtrl.setGpuRefraction,
+                          ),
+                          const SizedBox(height: 8),
+                          _SettingsSwitchTile(
+                            icon: LucideIcons.moveHorizontal,
+                            label: 'Slide-to-switch bottom nav',
+                            subtitle:
+                                'Drag across tabs with a morphing liquid glass lens',
+                            value: liquidGlass.slidingNavBar,
+                            onChanged: liquidGlassCtrl.setSlidingNavBar,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1198,6 +1345,150 @@ class _SettingsTile extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SurfaceStyleCard extends StatelessWidget {
+  const _SurfaceStyleCard({
+    required this.style,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final SongnestSurfaceStyle style;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final isGlass = style == SongnestSurfaceStyle.liquidGlass;
+    return BouncyTap(
+      haptic: true,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          gradient: isGlass
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    (selected ? c.primary : c.foreground)
+                        .withValues(alpha: selected ? 0.20 : 0.08),
+                    c.subtleFill,
+                  ],
+                )
+              : null,
+          color: isGlass
+              ? null
+              : (selected ? c.primary.withValues(alpha: 0.14) : c.subtleFill),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected
+                ? c.primary
+                : c.border.withValues(alpha: 0.45),
+            width: selected ? 1.8 : 1.0,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  isGlass ? LucideIcons.droplets : LucideIcons.layers,
+                  size: 16,
+                  color: selected ? c.primary : c.mutedForeground,
+                ),
+                const Spacer(),
+                if (selected)
+                  Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: c.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      LucideIcons.check,
+                      size: 11,
+                      color: c.primaryForeground,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              style.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: selected ? c.foreground : c.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              style.subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                height: 1.2,
+                color: c.mutedForeground,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassChoiceChip extends StatelessWidget {
+  const _GlassChoiceChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return BouncyTap(
+      haptic: true,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? c.primary.withValues(alpha: 0.18) : c.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? c.primary : c.border.withValues(alpha: 0.4),
+            width: selected ? 1.5 : 1.0,
+          ),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            color: selected ? c.foreground : c.mutedForeground,
           ),
         ),
       ),

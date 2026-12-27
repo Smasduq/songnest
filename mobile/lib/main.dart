@@ -18,9 +18,11 @@ import 'features/onboarding/onboarding_screen.dart';
 import 'features/player/audio_engine.dart';
 import 'features/player/player_controller.dart';
 import 'features/widgets/home_widget_controller.dart';
+import 'shared/widgets/liquid_glass.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(LiquidGlassShaderCache.precache());
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -102,6 +104,7 @@ class _SongnestAppState extends ConsumerState<SongnestApp>
     final onboardingDone = ref.watch(onboardingCompletedProvider);
     final dynamicAccent = ref.watch(dynamicArtworkAccentProvider);
     final playfulMotion = ref.watch(playfulMotionProvider);
+    final liquidGlass = ref.watch(liquidGlassConfigProvider);
     final artPalette = ref.watch(activeArtworkPaletteProvider);
     ref.watch(homeWidgetSyncProvider);
 
@@ -128,6 +131,7 @@ class _SongnestAppState extends ConsumerState<SongnestApp>
         dynamicPrimary: dynPrimary,
         dynamicAccent: dynSecondary,
         playfulMotion: playfulMotion,
+        liquidGlass: liquidGlass,
       ),
       darkTheme: SongnestTheme.dark(
         palette: palette,
@@ -136,6 +140,7 @@ class _SongnestAppState extends ConsumerState<SongnestApp>
         dynamicAccent: dynSecondary,
         playfulMotion: playfulMotion,
         amoled: amoledMode,
+        liquidGlass: liquidGlass,
       ),
       themeMode: themeMode,
       home: onboardingDone

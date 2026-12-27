@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/navigation_controller.dart';
 import '../../app/providers.dart';
@@ -11,24 +10,19 @@ import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/playful_motion.dart';
 import '../../shared/widgets/playlist_mosaic.dart';
 import '../../shared/widgets/skeleton_card.dart';
-import '../../shared/widgets/song_artwork.dart';
-import '../../shared/widgets/song_card.dart';
 import '../home/downloader_health_banner.dart';
-import '../library/download_queue_controller.dart';
 import '../library/music_data_controller.dart';
-import '../playlists/add_to_playlist_sheet.dart';
 import '../playlists/playlists_controller.dart';
 import '../playlists/spotify_import_sheet.dart';
+import 'downloaded_songs_view.dart';
+import 'library_bento_grid.dart';
 
-enum _LibraryFilter { all, playlists, downloaded }
-enum _LibrarySort { recent, title, artist }
-
-/// Spotify-style unified Your Library hub:
-/// - Filter pills (All, Playlists, Downloaded)
-/// - Sort bar (Recents / Title / Artist) + List / Grid view toggle
-/// - Pinned Liked Songs entry
-/// - Custom Offline Playlists with 2×2 cover mosaics
-/// - Downloaded Tracks with swipe-left Delete + 6s Undo toast
+/// Unified Your Library hub:
+/// - Persisted Filter pills (All, Playlists, Downloaded) + Liked shortcut
+/// - Persisted Sort bar (Recents / Alphabetical / Artist) + List / Bento Grid toggle
+/// - Dynamic song-count-driven Bento Grid (wide hero, tall feature, square cards)
+/// - First-class Downloaded Songs collection card on All (no 1,000-song wall!)
+/// - Organized, virtualized Downloaded Songs hub (filter, A–Z jump, Artists, Albums)
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({
     super.key,
@@ -36,6 +30,7 @@ class LibraryScreen extends ConsumerStatefulWidget {
     required this.bottomInset,
     required this.onPlaySong,
     required this.onAddToQueue,
+    this.onPlayTracks,
     this.activeTrackId,
     this.playing = false,
   });
@@ -44,6 +39,7 @@ class LibraryScreen extends ConsumerStatefulWidget {
   final double bottomInset;
   final void Function(Song song) onPlaySong;
   final void Function(Song song) onAddToQueue;
+  final void Function(List<Song> tracks, {bool shuffle})? onPlayTracks;
   final String? activeTrackId;
   final bool playing;
 
@@ -52,47 +48,38 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
-  _LibraryFilter _filter = _LibraryFilter.all;
-  _LibrarySort _sort = _LibrarySort.recent;
-  bool _gridMode = false;
-
-  void _cycleSort() {
-    setState(() {
-      _sort = switch (_sort) {
-        _LibrarySort.recent => _LibrarySort.title,
-        _LibrarySort.title => _LibrarySort.artist,
-        _LibrarySort.artist => _LibrarySort.recent,
-      };
-    });
-  }
-
-  String get _sortLabel => switch (_sort) {
-        _LibrarySort.recent => 'Recents',
-        _LibrarySort.title => 'Alphabetical',
-        _LibrarySort.artist => 'Artist',
-      };
-
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final viewState = ref.watch(libraryViewProvider);
+    final viewCtrl = ref.read(libraryViewProvider.notifier);
+    final filter = viewState.filter;
+    final sort = viewState.sort;
+    final gridMode = viewState.gridMode;
+    final downloadsGroup = viewState.downloadsGroup;
+
     final data = ref.watch(musicDataProvider);
     final playlists = ref.watch(playlistsProvider).userPlaylists;
     final mode = ref.watch(backendModeProvider);
     final ctrl = ref.read(musicDataProvider.notifier);
     final navCtrl = ref.read(navigationProvider.notifier);
-    final dlMap = ref.watch(downloadQueueProvider);
 
     final visible = List<Song>.from(data.visibleLibrary);
-    if (_sort == _LibrarySort.title) {
-      visible.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-    } else if (_sort == _LibrarySort.artist) {
-      visible.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
+    if (sort == LibrarySort.title) {
+      visible.sort(
+        (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+      );
+    } else if (sort == LibrarySort.artist) {
+      visible.sort(
+        (a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()),
+      );
     }
 
     final sortedPlaylists = List<UserPlaylist>.from(playlists);
-    if (_sort == _LibrarySort.title) {
-      sortedPlaylists
-          .sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    if (sort == LibrarySort.title) {
+      sortedPlaylists.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
     }
 
     if (data.loading) {
@@ -111,7 +98,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         visible.isEmpty &&
         sortedPlaylists.isEmpty) {
       return Padding(
-        padding: EdgeInsets.only(top: widget.topInset, bottom: widget.bottomInset),
+        padding:
+            EdgeInsets.only(top: widget.topInset, bottom: widget.bottomInset),
         child: OfflineState(
           title: "Can't reach custom server",
           body: 'Your configured server is not responding.',
@@ -128,10 +116,106 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       );
     }
 
-    final showPlaylists =
-        _filter == _LibraryFilter.all || _filter == _LibraryFilter.playlists;
-    final showDownloaded =
-        _filter == _LibraryFilter.all || _filter == _LibraryFilter.downloaded;
+    final downloadCovers = visible
+        .map((s) => s.coverUrl)
+        .where((u) => u.trim().isNotEmpty)
+        .toSet()
+        .take(4)
+        .toList();
+
+    final isDownloadsOnly = filter == LibraryFilter.downloaded;
+
+    // Build modular Bento items for All / Playlists grid mode.
+    final bentoItems = <LibraryBentoItem>[
+      LibraryBentoItem(
+        id: 'liked',
+        title: 'Liked Songs',
+        subtitle:
+            'Pinned · ${data.likedRows.length} ${data.likedRows.length == 1 ? 'song' : 'songs'}',
+        songCount: data.likedRows.length,
+        badge: 'Pinned',
+        accentColor: const Color(0xFF7C3AED),
+        artwork: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFF450AF5),
+                Color(0xFF8E8EE5),
+                Color(0xFFC4EFD9),
+              ],
+            ),
+          ),
+          child: const Center(
+            child: Icon(
+              Icons.favorite_rounded,
+              size: 36,
+              color: Colors.white,
+            ),
+          ),
+        ),
+        onTap: () => navCtrl.go(AppPage.liked),
+      ),
+      if (filter == LibraryFilter.all)
+        LibraryBentoItem(
+          id: 'downloaded',
+          title: 'Downloaded Songs',
+          subtitle:
+              'Offline · ${visible.length} ${visible.length == 1 ? 'song' : 'songs'}',
+          songCount: visible.length,
+          badge: 'Offline',
+          accentColor: c.primary,
+          artwork: downloadCovers.isNotEmpty
+              ? LayoutBuilder(
+                  builder: (_, box) => PlaylistMosaic(
+                    covers: downloadCovers,
+                    size: box.maxWidth,
+                    borderRadius: 12,
+                  ),
+                )
+              : Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        c.primary.withValues(alpha: 0.90),
+                        c.accent.withValues(alpha: 0.70),
+                      ],
+                    ),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      Icons.download_done_rounded,
+                      size: 36,
+                      color: c.primaryForeground,
+                    ),
+                  ),
+                ),
+          onTap: () => viewCtrl.setFilter(LibraryFilter.downloaded),
+          onQuickPlay: visible.isEmpty || widget.onPlayTracks == null
+              ? null
+              : () => widget.onPlayTracks!(visible, shuffle: false),
+        ),
+      for (final pl in sortedPlaylists)
+        LibraryBentoItem(
+          id: 'pl-${pl.id}',
+          title: pl.name,
+          subtitle:
+              'Playlist · ${pl.trackCount} ${pl.trackCount == 1 ? 'song' : 'songs'}',
+          songCount: pl.trackCount,
+          badge: 'Playlist',
+          artwork: LayoutBuilder(
+            builder: (_, box) => PlaylistMosaic(
+              covers: pl.covers,
+              size: box.maxWidth,
+              borderRadius: 12,
+            ),
+          ),
+          onTap: () => navCtrl.openLocalPlaylist(pl.id),
+        ),
+    ];
 
     return RefreshIndicator(
       edgeOffset: widget.topInset,
@@ -143,323 +227,297 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ref.read(playlistsProvider.notifier).loadInitial(),
         ]);
       },
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(14, widget.topInset, 14, widget.bottomInset),
-        children: [
-          const DownloaderHealthBanner(),
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(14, widget.topInset, 14, 0),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const DownloaderHealthBanner(),
 
-          // Filter pills (All / Playlists / Downloaded) + Quick Liked pill
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final item in const [
-                  (_LibraryFilter.all, 'All'),
-                  (_LibraryFilter.playlists, 'Playlists'),
-                  (_LibraryFilter.downloaded, 'Downloaded'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: BouncyTap(
-                      haptic: true,
-                      onTap: () => setState(() => _filter = item.$1),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 15,
-                          vertical: 7,
+                  // Filter pills (All / Playlists / Downloaded) + Quick Liked pill
+                  SizedBox(
+                    height: 36,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final item in [
+                          (LibraryFilter.all, 'All'),
+                          (LibraryFilter.playlists, 'Playlists'),
+                          (
+                            LibraryFilter.downloaded,
+                            visible.isEmpty
+                                ? 'Downloaded'
+                                : 'Downloaded (${visible.length})',
+                          ),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: BouncyTap(
+                              haptic: true,
+                              onTap: () => viewCtrl.setFilter(item.$1),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 15,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: filter == item.$1 ? c.primary : c.muted,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  item.$2,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: filter == item.$1
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: filter == item.$1
+                                        ? c.primaryForeground
+                                        : c.foreground,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        BouncyTap(
+                          haptic: true,
+                          onTap: () => navCtrl.go(AppPage.liked),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.muted,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            alignment: Alignment.center,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.favorite_rounded,
+                                  size: 13,
+                                  color: c.primary,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Liked (${data.likedRows.length})',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: c.foreground,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        decoration: BoxDecoration(
-                          color: _filter == item.$1 ? c.primary : c.muted,
-                          borderRadius: BorderRadius.circular(999),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  // Sort & View toggle bar (persisted across tab switches & restarts)
+                  Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: viewCtrl.cycleSort,
+                        style: TextButton.styleFrom(
+                          foregroundColor: c.foreground,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          visualDensity: VisualDensity.compact,
                         ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          item.$2,
-                          style: TextStyle(
+                        icon: const Icon(Icons.swap_vert_rounded, size: 20),
+                        label: Text(
+                          sort.label,
+                          style: const TextStyle(
                             fontSize: 13,
-                            fontWeight: _filter == item.$1
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: _filter == item.$1
-                                ? c.primaryForeground
-                                : c.foreground,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                    ),
+                      const Spacer(),
+                      IconButton(
+                        onPressed: viewCtrl.toggleGridMode,
+                        tooltip: gridMode ? 'List view' : 'Grid view',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          gridMode
+                              ? Icons.view_list_rounded
+                              : Icons.grid_view_rounded,
+                          size: 22,
+                          color: c.mutedForeground,
+                        ),
+                      ),
+                    ],
                   ),
-                BouncyTap(
-                  haptic: true,
-                  onTap: () => navCtrl.go(AppPage.liked),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.muted,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    alignment: Alignment.center,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.favorite_rounded,
-                          size: 13,
+                  const SizedBox(height: 6),
+                ],
+              ),
+            ),
+          ),
+
+          // Either the organized Downloaded Songs Hub (when Downloaded filter is active)
+          // or the Collections Hub (All / Playlists) with Bento Grid or clean List.
+          if (isDownloadsOnly)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(14, 0, 14, widget.bottomInset),
+              sliver: DownloadedSongsSliverHub(
+                songs: visible,
+                sort: sort,
+                gridMode: gridMode,
+                groupBy: downloadsGroup,
+                onGroupByChanged: viewCtrl.setDownloadsGroup,
+                onPlaySong: widget.onPlaySong,
+                onPlayTracks: widget.onPlayTracks,
+                onAddToQueue: widget.onAddToQueue,
+                activeTrackId: widget.activeTrackId,
+                playing: widget.playing,
+              ),
+            )
+          else
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(14, 0, 14, widget.bottomInset),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (gridMode)
+                      LibraryBentoGrid(items: bentoItems)
+                    else ...[
+                      _LibraryListRow(
+                        title: 'Liked Songs',
+                        subtitle:
+                            'Playlist · ${data.likedRows.length} ${data.likedRows.length == 1 ? 'song' : 'songs'}',
+                        pinned: true,
+                        leading: Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color(0xFF450AF5),
+                                Color(0xFF8E8EE5),
+                                Color(0xFFC4EFD9),
+                              ],
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.favorite_rounded,
+                            size: 26,
+                            color: Colors.white,
+                          ),
+                        ),
+                        onTap: () => navCtrl.go(AppPage.liked),
+                      ),
+                      if (filter == LibraryFilter.all)
+                        _LibraryListRow(
+                          title: 'Downloaded Songs',
+                          subtitle:
+                              'Offline · ${visible.length} ${visible.length == 1 ? 'song' : 'songs'} · Browse by artist, album or A–Z',
+                          pinned: true,
+                          leading: downloadCovers.isNotEmpty
+                              ? PlaylistMosaic(
+                                  covers: downloadCovers,
+                                  size: 64,
+                                  borderRadius: 10,
+                                )
+                              : Container(
+                                  width: 64,
+                                  height: 64,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(10),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        c.primary,
+                                        c.accent,
+                                      ],
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    Icons.download_done_rounded,
+                                    size: 26,
+                                    color: c.primaryForeground,
+                                  ),
+                                ),
+                          trailing: visible.isNotEmpty &&
+                                  widget.onPlayTracks != null
+                              ? IconButton(
+                                  onPressed: () => widget.onPlayTracks!(
+                                    visible,
+                                    shuffle: false,
+                                  ),
+                                  tooltip: 'Play Downloaded Songs',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(
+                                    Icons.play_circle_filled_rounded,
+                                    size: 30,
+                                    color: c.primary,
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: c.mutedForeground,
+                                ),
+                          onTap: () =>
+                              viewCtrl.setFilter(LibraryFilter.downloaded),
+                        ),
+                      for (final pl in sortedPlaylists)
+                        _LibraryListRow(
+                          title: pl.name,
+                          subtitle:
+                              'Playlist · ${pl.trackCount} ${pl.trackCount == 1 ? 'song' : 'songs'}',
+                          leading: PlaylistMosaic(
+                            covers: pl.covers,
+                            size: 64,
+                            borderRadius: 10,
+                          ),
+                          onTap: () => navCtrl.openLocalPlaylist(pl.id),
+                        ),
+                    ],
+                    const SizedBox(height: 10),
+                    // Quick action row to Import Spotify playlist
+                    _LibraryListRow(
+                      title: 'Import from Spotify',
+                      subtitle:
+                          'Paste a public link or CSV (up to 5,000 tracks)',
+                      leading: Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: c.muted,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.link_rounded,
+                          size: 26,
                           color: c.primary,
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          'Liked (${data.likedRows.length})',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: c.foreground,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // Sort & View toggle bar
-          Row(
-            children: [
-              TextButton.icon(
-                onPressed: _cycleSort,
-                style: TextButton.styleFrom(
-                  foregroundColor: c.foreground,
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  visualDensity: VisualDensity.compact,
-                ),
-                icon: const Icon(Icons.swap_vert_rounded, size: 20),
-                label: Text(
-                  _sortLabel,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const Spacer(),
-              IconButton(
-                onPressed: () => setState(() => _gridMode = !_gridMode),
-                tooltip: _gridMode ? 'List view' : 'Grid view',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  _gridMode
-                      ? Icons.view_list_rounded
-                      : Icons.grid_view_rounded,
-                  size: 22,
-                  color: c.mutedForeground,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 6),
-
-          // Pinned Liked Songs + User Playlists
-          if (showPlaylists) ...[
-            if (_gridMode)
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 0.78,
-                children: [
-                  _LibraryGridTile(
-                    title: 'Liked Songs',
-                    subtitle: 'Pinned · ${data.likedRows.length} songs',
-                    artwork: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(6),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            c.primary.withValues(alpha: 0.92),
-                            c.muted,
-                          ],
-                        ),
                       ),
-                      child: Icon(
-                        Icons.favorite_rounded,
-                        size: 38,
-                        color: c.primaryForeground,
-                      ),
+                      onTap: () async {
+                        final id = await showSpotifyImportSheet(context, ref);
+                        if (id != null && id > 0) navCtrl.openLocalPlaylist(id);
+                      },
                     ),
-                    onTap: () => navCtrl.go(AppPage.liked),
-                  ),
-                  for (final pl in sortedPlaylists)
-                    _LibraryGridTile(
-                      title: pl.name,
-                      subtitle: 'Playlist · ${pl.trackCount} songs',
-                      artwork: LayoutBuilder(
-                        builder: (_, box) => PlaylistMosaic(
-                          covers: pl.covers,
-                          size: box.maxWidth,
-                          borderRadius: 6,
-                        ),
-                      ),
-                      onTap: () => navCtrl.openLocalPlaylist(pl.id),
-                    ),
-                ],
-              )
-            else ...[
-              _LibraryListRow(
-                title: 'Liked Songs',
-                subtitle: 'Playlist · ${data.likedRows.length} songs',
-                pinned: true,
-                leading: Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(4),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xFF450AF5),
-                        Color(0xFF8E8EE5),
-                        Color(0xFFC4EFD9),
-                      ],
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.favorite_rounded,
-                    size: 26,
-                    color: Colors.white,
-                  ),
+                  ],
                 ),
-                onTap: () => navCtrl.go(AppPage.liked),
-              ),
-              for (final pl in sortedPlaylists)
-                _LibraryListRow(
-                  title: pl.name,
-                  subtitle:
-                      'Playlist · ${pl.trackCount} ${pl.trackCount == 1 ? 'song' : 'songs'}',
-                  leading: PlaylistMosaic(
-                    covers: pl.covers,
-                    size: 64,
-                    borderRadius: 4,
-                  ),
-                  onTap: () => navCtrl.openLocalPlaylist(pl.id),
-                ),
-              // Quick action row to Import Spotify playlist
-              _LibraryListRow(
-                title: 'Import from Spotify',
-                subtitle: 'Paste a public link or CSV (up to 5,000 tracks)',
-                leading: Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: c.muted,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Icon(Icons.link_rounded, size: 28, color: c.primary),
-                ),
-                onTap: () async {
-                  final id = await showSpotifyImportSheet(context, ref);
-                  if (id != null && id > 0) navCtrl.openLocalPlaylist(id);
-                },
-              ),
-            ],
-          ],
-
-          // Downloaded tracks section
-          if (showDownloaded) ...[
-            if (showPlaylists) const SizedBox(height: 18),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Text(
-                    'Downloaded (${visible.length})',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.3,
-                      color: c.foreground,
-                    ),
-                  ),
-                ],
               ),
             ),
-            if (visible.isEmpty)
-              const EmptyState(
-                icon: LucideIcons.library,
-                variant: EmptyStateVariant.inline,
-                title: 'No downloads yet',
-                body:
-                    'Pick any song on Home or Search, then tap ⋯ → Download to keep it offline.',
-              )
-            else if (_gridMode)
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: visible.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 0.78,
-                ),
-                itemBuilder: (context, index) {
-                  final song = visible[index];
-                  return _LibraryGridTile(
-                    title: song.title,
-                    subtitle: song.artist,
-                    artwork: SongArtwork(
-                      url: song.coverUrl,
-                      borderRadius: 6,
-                    ),
-                    onTap: () => widget.onPlaySong(song),
-                  );
-                },
-              )
-            else
-              for (final song in visible)
-                Builder(
-                  builder: (context) {
-                    final mapKey = 'lib-${song.id}';
-                    final dl = dlMap[mapKey] ?? DownloadProgressEntry.idle;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: SongCard(
-                        key: ValueKey(mapKey),
-                        song: song,
-                        downloadableDz: null,
-                        liked: data.isLiked(song),
-                        dl: dl.state,
-                        dlProgress: dl.progress,
-                        downloaded: true,
-                        active: song.id == widget.activeTrackId,
-                        playing: widget.playing,
-                        swipeLeft: SwipeLeftKind.delete,
-                        onToggleLike: () => ctrl.toggleLike(song),
-                        onDownload: () {},
-                        onDelete: () => ctrl.deleteSong(song),
-                        onSwipeLeft: () => ctrl.deleteSong(song),
-                        onAddToQueue: () => widget.onAddToQueue(song),
-                        onAddToPlaylist: () =>
-                            showAddToPlaylistSheet(context, ref, song),
-                        onPlay: () => widget.onPlaySong(song),
-                      ),
-                    );
-                  },
-                ),
-          ],
         ],
       ),
     );
@@ -473,6 +531,7 @@ class _LibraryListRow extends StatelessWidget {
     required this.leading,
     required this.onTap,
     this.pinned = false,
+    this.trailing,
   });
 
   final String title;
@@ -480,13 +539,14 @@ class _LibraryListRow extends StatelessWidget {
   final Widget leading;
   final VoidCallback onTap;
   final bool pinned;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
         child: Row(
@@ -503,7 +563,7 @@ class _LibraryListRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 15.5,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: c.foreground,
                     ),
                   ),
@@ -515,7 +575,7 @@ class _LibraryListRow extends StatelessWidget {
                           padding: const EdgeInsets.only(right: 5),
                           child: Icon(
                             Icons.push_pin_rounded,
-                            size: 15,
+                            size: 14,
                             color: c.primary,
                           ),
                         ),
@@ -536,57 +596,12 @@ class _LibraryListRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (trailing != null) ...[
+              const SizedBox(width: 6),
+              trailing!,
+            ],
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _LibraryGridTile extends StatelessWidget {
-  const _LibraryGridTile({
-    required this.title,
-    required this.subtitle,
-    required this.artwork,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final Widget artwork;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return BouncyTap(
-      haptic: true,
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AspectRatio(aspectRatio: 1, child: artwork),
-          const SizedBox(height: 7),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-              color: c.foreground,
-            ),
-          ),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              color: c.mutedForeground,
-            ),
-          ),
-        ],
       ),
     );
   }

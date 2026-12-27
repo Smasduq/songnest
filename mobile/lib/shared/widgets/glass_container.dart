@@ -3,8 +3,10 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/songnest_theme.dart';
+import 'liquid_glass.dart';
 
-/// Frosted translucent surface mirroring `.glass-bar` in `web/src/index.css`.
+/// Translucent surface that renders Apple Liquid Glass when Liquid Glass mode
+/// is active, and preserves the original frosted `.glass-bar` in Classic mode.
 class GlassContainer extends StatelessWidget {
   const GlassContainer({
     super.key,
@@ -14,6 +16,7 @@ class GlassContainer extends StatelessWidget {
     this.opacity = 0.72,
     this.border,
     this.padding,
+    this.useBackdropShader = true,
   });
 
   final Widget child;
@@ -22,10 +25,21 @@ class GlassContainer extends StatelessWidget {
   final double opacity;
   final BoxBorder? border;
   final EdgeInsetsGeometry? padding;
+  final bool useBackdropShader;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    if (context.isLiquidGlass) {
+      return LiquidGlassSurface(
+        borderRadius: borderRadius,
+        tintColor: c.background,
+        tintOpacity: (opacity * 0.45).clamp(0.18, 0.62),
+        useBackdropShader: useBackdropShader,
+        padding: padding,
+        child: child,
+      );
+    }
     return ClipRRect(
       borderRadius: borderRadius,
       child: BackdropFilter(

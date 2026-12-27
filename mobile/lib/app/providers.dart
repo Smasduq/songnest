@@ -194,6 +194,159 @@ final playfulMotionProvider = NotifierProvider<PlayfulMotionController, bool>(
   PlayfulMotionController.new,
 );
 
+class LiquidGlassConfigController extends Notifier<LiquidGlassConfig> {
+  @override
+  LiquidGlassConfig build() =>
+      ref.watch(prefsStoreProvider).getLiquidGlassConfig();
+
+  Future<void> update(LiquidGlassConfig config) async {
+    if (state == config) return;
+    state = config;
+    await ref.read(prefsStoreProvider).setLiquidGlassConfig(config);
+  }
+
+  Future<void> setStyle(SongnestSurfaceStyle style) =>
+      update(state.copyWith(style: style));
+
+  Future<void> setClarity(LiquidGlassClarity clarity) =>
+      update(state.copyWith(clarity: clarity));
+
+  Future<void> setRefraction(double refraction) =>
+      update(state.copyWith(refraction: refraction));
+
+  Future<void> setGpuRefraction(bool enabled) =>
+      update(state.copyWith(gpuRefraction: enabled));
+
+  Future<void> setSlidingNavBar(bool enabled) =>
+      update(state.copyWith(slidingNavBar: enabled));
+}
+
+final liquidGlassConfigProvider =
+    NotifierProvider<LiquidGlassConfigController, LiquidGlassConfig>(
+  LiquidGlassConfigController.new,
+);
+
+enum LibraryFilter {
+  all('all'),
+  playlists('playlists'),
+  downloaded('downloaded');
+
+  const LibraryFilter(this.storageKey);
+  final String storageKey;
+
+  static LibraryFilter fromStorage(String raw) =>
+      values.firstWhere((e) => e.storageKey == raw, orElse: () => all);
+}
+
+enum LibrarySort {
+  recent('recent', 'Recents'),
+  title('title', 'Alphabetical'),
+  artist('artist', 'Artist');
+
+  const LibrarySort(this.storageKey, this.label);
+  final String storageKey;
+  final String label;
+
+  static LibrarySort fromStorage(String raw) =>
+      values.firstWhere((e) => e.storageKey == raw, orElse: () => recent);
+}
+
+enum DownloadsGroupBy {
+  songs('songs', 'Songs'),
+  artists('artists', 'Artists'),
+  albums('albums', 'Albums');
+
+  const DownloadsGroupBy(this.storageKey, this.label);
+  final String storageKey;
+  final String label;
+
+  static DownloadsGroupBy fromStorage(String raw) =>
+      values.firstWhere((e) => e.storageKey == raw, orElse: () => songs);
+}
+
+@immutable
+class LibraryViewState {
+  const LibraryViewState({
+    this.gridMode = false,
+    this.sort = LibrarySort.recent,
+    this.filter = LibraryFilter.all,
+    this.downloadsGroup = DownloadsGroupBy.songs,
+  });
+
+  final bool gridMode;
+  final LibrarySort sort;
+  final LibraryFilter filter;
+  final DownloadsGroupBy downloadsGroup;
+
+  LibraryViewState copyWith({
+    bool? gridMode,
+    LibrarySort? sort,
+    LibraryFilter? filter,
+    DownloadsGroupBy? downloadsGroup,
+  }) {
+    return LibraryViewState(
+      gridMode: gridMode ?? this.gridMode,
+      sort: sort ?? this.sort,
+      filter: filter ?? this.filter,
+      downloadsGroup: downloadsGroup ?? this.downloadsGroup,
+    );
+  }
+}
+
+class LibraryViewController extends Notifier<LibraryViewState> {
+  @override
+  LibraryViewState build() {
+    final prefs = ref.watch(prefsStoreProvider);
+    return LibraryViewState(
+      gridMode: prefs.getLibraryGridMode(),
+      sort: LibrarySort.fromStorage(prefs.getLibrarySort()),
+      filter: LibraryFilter.fromStorage(prefs.getLibraryFilter()),
+      downloadsGroup: DownloadsGroupBy.fromStorage(prefs.getDownloadsGroup()),
+    );
+  }
+
+  Future<void> setGridMode(bool gridMode) async {
+    if (state.gridMode == gridMode) return;
+    state = state.copyWith(gridMode: gridMode);
+    await ref.read(prefsStoreProvider).setLibraryGridMode(gridMode);
+  }
+
+  Future<void> toggleGridMode() => setGridMode(!state.gridMode);
+
+  Future<void> cycleSort() async {
+    final next = switch (state.sort) {
+      LibrarySort.recent => LibrarySort.title,
+      LibrarySort.title => LibrarySort.artist,
+      LibrarySort.artist => LibrarySort.recent,
+    };
+    state = state.copyWith(sort: next);
+    await ref.read(prefsStoreProvider).setLibrarySort(next.storageKey);
+  }
+
+  Future<void> setSort(LibrarySort sort) async {
+    if (state.sort == sort) return;
+    state = state.copyWith(sort: sort);
+    await ref.read(prefsStoreProvider).setLibrarySort(sort.storageKey);
+  }
+
+  Future<void> setFilter(LibraryFilter filter) async {
+    if (state.filter == filter) return;
+    state = state.copyWith(filter: filter);
+    await ref.read(prefsStoreProvider).setLibraryFilter(filter.storageKey);
+  }
+
+  Future<void> setDownloadsGroup(DownloadsGroupBy group) async {
+    if (state.downloadsGroup == group) return;
+    state = state.copyWith(downloadsGroup: group);
+    await ref.read(prefsStoreProvider).setDownloadsGroup(group.storageKey);
+  }
+}
+
+final libraryViewProvider =
+    NotifierProvider<LibraryViewController, LibraryViewState>(
+  LibraryViewController.new,
+);
+
 class AutoplayRadioController extends Notifier<bool> {
   @override
   bool build() => ref.watch(prefsStoreProvider).getAutoplayRadio();
