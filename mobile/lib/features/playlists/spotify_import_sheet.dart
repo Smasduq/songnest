@@ -9,6 +9,7 @@ import '../../core/local/spotify_importer.dart';
 import '../../core/local/universal_playlist_importer.dart';
 import '../../core/models/music_models.dart';
 import '../../core/theme/songnest_theme.dart';
+import '../../shared/widgets/liquid_glass.dart';
 import '../library/download_queue_controller.dart';
 import '../library/music_data_controller.dart';
 import 'playlists_controller.dart';
@@ -21,15 +22,11 @@ Future<int?> showSpotifyImportSheet(
   BuildContext context,
   WidgetRef ref,
 ) async {
-  final c = context.colors;
-  return showModalBottomSheet<int>(
+  return showLiquidGlassModalSheet<int>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: c.card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
+    borderRadius: 26,
     builder: (_) => const _SpotifyImportSheet(),
   );
 }

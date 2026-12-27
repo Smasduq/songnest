@@ -10,6 +10,7 @@ import '../../core/models/music_models.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/burst_button.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/marquee.dart';
 import '../../shared/widgets/seek_bar.dart';
 import '../../shared/widgets/song_artwork.dart';
@@ -47,12 +48,9 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
     final player = ref.read(playerProvider);
     final playerCtrl = ref.read(playerProvider.notifier);
 
-    showModalBottomSheet<void>(
+    showLiquidGlassModalSheet<void>(
       context: context,
-      backgroundColor: c.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      borderRadius: 26,
       builder: (ctx) {
         return SafeArea(
           top: false,

@@ -496,12 +496,9 @@ class _AppShellState extends ConsumerState<AppShell> {
     final navCtrl = ref.read(navigationProvider.notifier);
     HapticFeedback.selectionClick();
 
-    await showModalBottomSheet<void>(
+    await showLiquidGlassModalSheet<void>(
       context: context,
-      backgroundColor: c.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
+      borderRadius: 24,
       builder: (sheetCtx) {
         return SafeArea(
           top: false,

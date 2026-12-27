@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/models/music_models.dart';
 import '../../core/theme/songnest_theme.dart';
+import '../../shared/widgets/liquid_glass.dart';
 import '../../shared/widgets/playful_motion.dart';
 import '../../shared/widgets/playlist_mosaic.dart';
 import '../../shared/widgets/song_artwork.dart';
@@ -16,14 +17,10 @@ Future<void> showAddToPlaylistSheet(
   WidgetRef ref,
   Song song,
 ) async {
-  final c = context.colors;
-  await showModalBottomSheet<void>(
+  await showLiquidGlassModalSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: c.card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
+    borderRadius: 26,
     builder: (_) => _AddToPlaylistSheet(song: song),
   );
 }
