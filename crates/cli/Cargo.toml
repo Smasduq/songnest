@@ -11,7 +11,7 @@ edition = "2024"
 default = []
 
 [dependencies]
-songnest-server = { path = "../server", version = "0.5.1" }
+songnest-server = { path = "../server", version = "0.6.0" }
 tokio.workspace = true
 reqwest.workspace = true
 serde_json.workspace = true
