@@ -1,4 +1,4 @@
-const SLICE_COLORS = ['#fefefe', '#c9c9c9', '#9b9b9b', '#6e6e6e', '#4b4b4b', '#333333']
+const SLICE_COLORS = ['#F6F5F2', '#B5B3C0', '#9795A2', '#6B6980', '#454354', '#2E2D3A']
 
 export interface Slice {
   label: string
@@ -34,7 +34,7 @@ export function DonutChart({ slices }: { slices: Slice[] }) {
           role="img"
           aria-label={`Downloads by platform: ${summary}`}
         >
-          <circle cx="21" cy="21" r="15.9155" fill="none" stroke="#2a2a2a" strokeWidth="6" />
+          <circle cx="21" cy="21" r="15.9155" fill="none" stroke="#1E1E26" strokeWidth="6" />
           {slices.map((s, i) => {
             const pct = total > 0 ? (s.value / total) * 100 : 0
             const gap = pct > 4 ? 1 : 0
@@ -63,7 +63,7 @@ export function DonutChart({ slices }: { slices: Slice[] }) {
           <span className="text-[22px] leading-none font-medium tabular-nums">
             {compact(total)}
           </span>
-          <span className="mt-1 text-[11px] text-[#6a6a6a]">downloads</span>
+          <span className="mt-1 text-[11px] text-[#9795A2]">downloads</span>
         </div>
       </div>
 
@@ -77,7 +77,7 @@ export function DonutChart({ slices }: { slices: Slice[] }) {
             />
             <span className="min-w-0 flex-1 truncate">{s.label}</span>
             <span className="shrink-0 tabular-nums">{s.value.toLocaleString()}</span>
-            <span className="w-11 shrink-0 text-right text-[#6a6a6a] tabular-nums">
+            <span className="w-11 shrink-0 text-right text-[#9795A2] tabular-nums">
               {total > 0 ? `${Math.round((s.value / total) * 100)}%` : '0%'}
             </span>
           </li>
@@ -127,7 +127,7 @@ export function CumulativeChart({ points }: { points: Point[] }) {
   return (
     <div>
       <div className="flex gap-3">
-        <div className="flex h-40 w-8 shrink-0 flex-col justify-between text-right text-[10px] text-[#6a6a6a] tabular-nums">
+        <div className="flex h-40 w-8 shrink-0 flex-col justify-between text-right text-[10px] text-[#9795A2] tabular-nums">
           <span>{compact(max)}</span>
           <span>{compact(Math.round(max / 2))}</span>
           <span>0</span>
@@ -137,9 +137,9 @@ export function CumulativeChart({ points }: { points: Point[] }) {
           role="img"
           aria-label={`Cumulative downloads: ${points.map((p) => `${p.label} ${p.value.toLocaleString()}`).join(', ')}`}
         >
-          <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-[#2f2f2f]" />
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-[#2f2f2f]" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 border-t border-[#2f2f2f]" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-[#1E1E26]" />
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-[#1E1E26]" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 border-t border-[#1E1E26]" />
 
           <svg
             viewBox="0 0 100 100"
@@ -147,12 +147,12 @@ export function CumulativeChart({ points }: { points: Point[] }) {
             className="absolute inset-0 size-full"
             aria-hidden="true"
           >
-            {area ? <path d={area} fill="#fefefe" fillOpacity="0.07" /> : null}
+            {area ? <path d={area} fill="#F6F5F2" fillOpacity="0.07" /> : null}
             {coords.length > 1 ? (
               <path
                 d={line}
                 fill="none"
-                stroke="#fefefe"
+                stroke="#F6F5F2"
                 strokeWidth="1.5"
                 strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
@@ -164,14 +164,14 @@ export function CumulativeChart({ points }: { points: Point[] }) {
             <span
               key={c.label}
               title={`${c.label}: ${c.value.toLocaleString()} total`}
-              className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#fefefe]"
+              className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#F6F5F2]"
               style={{ left: `${c.x}%`, top: `${c.y}%` }}
             />
           ))}
         </div>
       </div>
 
-      <div className="mt-2 flex justify-between pl-11 text-[10px] text-[#6a6a6a]">
+      <div className="mt-2 flex justify-between pl-11 text-[10px] text-[#9795A2]">
         <span>{labelAt(0)}</span>
         {points.length > 2 ? <span>{labelAt(Math.floor((points.length - 1) / 2))}</span> : null}
         <span>{labelAt(points.length - 1)}</span>

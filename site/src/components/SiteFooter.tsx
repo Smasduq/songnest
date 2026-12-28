@@ -3,41 +3,38 @@ import { REPO_URL, WHATSAPP_URL } from '../lib/releases.ts'
 
 function SiteFooter() {
   return (
-    <footer className="border-t border-[#3a3a3a]">
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-[13px] text-[#6a6a6a] md:flex-row md:flex-wrap md:items-center md:justify-between">
-        <p>Songnest — desktop-first music library and player. MIT / Apache-2.0.</p>
+    <footer className="border-t border-[var(--border)]">
+      <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-10 text-[12px] text-[var(--muted-foreground)] md:flex-row md:flex-wrap md:items-center md:justify-between">
+        <p className="font-bold text-[var(--accent)]">Songnest — music player and library. MIT / Apache-2.0.</p>
         <nav className="flex flex-wrap gap-4" aria-label="Footer">
-          <a className="hover:text-white" href={WHATSAPP_URL} target="_blank" rel="noreferrer">
+          <a className="transition-colors hover:text-[var(--foreground)]" href={WHATSAPP_URL} target="_blank" rel="noreferrer">
             WhatsApp community
           </a>
-          <a className="hover:text-white" href={REPO_URL} target="_blank" rel="noreferrer">
+          <a className="transition-colors hover:text-[var(--foreground)]" href={REPO_URL} target="_blank" rel="noreferrer">
             GitHub
           </a>
-          <a className="hover:text-white" href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer">
+          <a className="transition-colors hover:text-[var(--foreground)]" href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer">
             Releases
           </a>
-          <a className="hover:text-white" href={`${REPO_URL}/blob/main/SECURITY.md`} target="_blank" rel="noreferrer">
-            Security
+          <a className="transition-colors hover:text-[var(--foreground)]" href="#analytics">
+            Analytics
           </a>
-          <a className="hover:text-white" href="#analytics">
-            Download analytics
-          </a>
-          <a className="hover:text-white" href="#privacy">
+          <a className="transition-colors hover:text-[var(--foreground)]" href="#privacy">
             Privacy
           </a>
-          <a className="hover:text-white" href="#terms">
+          <a className="transition-colors hover:text-[var(--foreground)]" href="#terms">
             Terms
           </a>
         </nav>
         <nav className="flex flex-wrap gap-4" aria-label="Other projects by Smasduq">
-          <a className="hover:text-white" href="https://smasduq.xyz">
-            Smasduq.xyz — software developer &amp; founder
+          <a className="transition-colors hover:text-[var(--foreground)]" href="https://smasduq.xyz">
+            Smasduq.xyz
           </a>
-          <a className="hover:text-white" href="https://link.smasduq.xyz">
-            LinkBio — link-in-bio pages
+          <a className="transition-colors hover:text-[var(--foreground)]" href="https://link.smasduq.xyz">
+            LinkBio
           </a>
-          <a className="hover:text-white" href="https://ani-pull.smasduq.xyz">
-            Ani-pull — terminal anime downloader
+          <a className="transition-colors hover:text-[var(--foreground)]" href="https://ani-pull.smasduq.xyz">
+            Ani-pull
           </a>
         </nav>
       </div>

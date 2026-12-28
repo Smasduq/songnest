@@ -1,5 +1,5 @@
-import { memo, useMemo } from 'react'
-import { ArrowDownToLine, MessagesSquare, MonitorDown, TriangleAlert } from 'lucide-react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDownToLine, MessagesSquare } from 'lucide-react'
 import {
   detectPlatform,
   formatBytes,
@@ -16,106 +16,190 @@ interface Props {
   releases: Release[]
 }
 
+const PLATFORM_LABEL: Record<string, string> = {
+  'macos-arm64': 'Mac',
+  'macos-x64': 'Mac',
+  windows: 'Windows',
+  linux: 'Linux',
+  android: 'Android',
+}
+
+function useCountUp(target: number, duration = 1800, start = false): number {
+  const [value, setValue] = useState(0)
+  const ref = useRef<number>(0)
+  useEffect(() => {
+    if (!start || target <= 0) return
+    const startTime = performance.now()
+    function tick(now: number) {
+      const elapsed = now - startTime
+      const progress = Math.min(elapsed / duration, 1)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      setValue(Math.round(eased * target))
+      if (progress < 1) ref.current = requestAnimationFrame(tick)
+    }
+    ref.current = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(ref.current)
+  }, [target, duration, start])
+  return value
+}
+
 function Hero({ latest, loading, error, releases }: Props) {
   const platform = detectPlatform()
   const asset = latest ? pickAssetForPlatform(latest.assets, platform) : null
   const stats = useMemo(() => computeStats(releases), [releases])
   const pending = loading || error !== null
+  const platformName = (platform && PLATFORM_LABEL[platform]) ?? 'your device'
+  const [mounted, setMounted] = useState(false)
+
+  const animatedDownloads = useCountUp(stats.totalDownloads, 2000, mounted && !pending)
+
+  useEffect(() => {
+    const t = setTimeout(() => setMounted(true), 100)
+    return () => clearTimeout(t)
+  }, [])
 
   return (
-    <section className="mx-auto max-w-6xl px-4 pt-14 pb-10 md:pt-20" aria-labelledby="hero-heading">
-      <img
-        src="/songnest-logo.png"
-        alt="Songnest logo"
-        width={64}
-        height={64}
-        className="mb-5 size-16 rounded-[18px] object-cover"
-      />
-      <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#3a3a3a] bg-[#232323] px-3 py-1 text-[13px] text-[#aeaeae]">
-        <TriangleAlert className="size-4" aria-hidden="true" />
-        Released — desktop and Android
-      </p>
-      <h1
-        id="hero-heading"
-        className="max-w-3xl text-[41px] leading-[1.05] font-medium tracking-tight text-balance"
-      >
-        Your music library, on your desktop.
-      </h1>
-      <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#aeaeae] text-pretty">
-        Songnest is a music player and library app for your PC and phone. Search songs, save them,
-        and play them — no account needed, no subscription, no nonsense. This site just explains the
-        app and lets you download it.
-      </p>
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        {loading ? (
-          <div className="h-11 w-56 animate-pulse rounded-full bg-[#262626]" aria-label="Loading download" />
-        ) : asset ? (
-          <a
-            href={asset.browser_download_url}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#fefefe] px-5 py-2.5 text-[15px] font-medium text-[#010002] transition-opacity hover:opacity-90 sm:w-auto"
-          >
-            <ArrowDownToLine className="size-4 shrink-0" aria-hidden="true" />
-            <span>
-              Download {latest?.tag_name} for your device
-              {asset.size > 0 ? (
-                <span className="font-normal whitespace-nowrap opacity-70">
-                  {' '}
-                  · {formatBytes(asset.size)}
-                </span>
-              ) : null}
+    <section className="relative mx-auto max-w-5xl px-4 pt-28 pb-24 md:pt-36" aria-labelledby="hero-heading">
+      <div className="perspective-container relative flex flex-col items-center text-center">
+        {/* Radial bloom behind logo */}
+        <div
+          className={`relative mb-8 transition-all duration-[1.4s] ease-out ${
+            mounted
+              ? 'opacity-100 translate-y-0 scale-100'
+              : 'opacity-0 translate-y-12 scale-50'
+          }`}
+          style={{ transformStyle: 'preserve-3d' }}
+        >
+          <div className="bloom">
+            <img
+              src="/songnest-logo.png"
+              alt="Songnest logo"
+              width={88}
+              height={88}
+              className="relative z-10 size-22 rounded-[22px] object-cover ring-1 ring-[var(--border)] animate-float"
+              style={{
+                boxShadow: '0 20px 60px rgba(0,0,0,0.5), 0 0 100px rgba(181,179,192,0.08)',
+              }}
+            />
+          </div>
+        </div>
+
+        {/* Word-by-word reveal heading */}
+        <h1
+          id="hero-heading"
+          className="max-w-3xl text-[clamp(36px,6vw,68px)] leading-[1.05] font-extrabold tracking-[-0.04em]"
+          style={{ perspective: '600px' }}
+        >
+          {['Your', 'music.'].map((word, i) => (
+            <span
+              key={word}
+              className={`inline-block overflow-hidden ${mounted ? 'animate-word-reveal' : 'opacity-0'}`}
+              style={{ animationDelay: `${400 + i * 180}ms` }}
+            >
+              {word}&nbsp;
             </span>
+          ))}
+          <br />
+          {['Free', 'forever.'].map((word, i) => (
+            <span
+              key={word}
+              className={`inline-block overflow-hidden text-[var(--muted-foreground)] ${mounted ? 'animate-word-reveal' : 'opacity-0'}`}
+              style={{ animationDelay: `${700 + i * 180}ms` }}
+            >
+              {word}&nbsp;
+            </span>
+          ))}
+        </h1>
+
+        {/* Animated divider line — grows from center */}
+        <div
+          className={`mt-7 h-px w-28 ${mounted ? 'animate-line-grow' : 'scale-x-0'}`}
+          style={{
+            animationDelay: '1000ms',
+            background: 'linear-gradient(90deg, transparent, rgba(181,179,192,0.4), rgba(246,245,242,0.2), rgba(181,179,192,0.4), transparent)',
+            boxShadow: '0 0 12px rgba(181,179,192,0.15)',
+          }}
+        />
+
+        <p
+          className={`mt-7 max-w-md text-[16px] leading-relaxed text-[var(--muted-foreground)] transition-all duration-[0.9s] ease-out ${
+            mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
+          }`}
+          style={{ transitionDelay: '900ms', filter: mounted ? 'blur(0)' : 'blur(4px)' }}
+        >
+          Search any song, save it, play it — on your phone or computer.
+          No account needed. No subscription.
+        </p>
+
+        {/* CTA buttons with glow */}
+        <div
+          className={`mt-10 flex flex-col items-center gap-3 sm:flex-row transition-all duration-[0.9s] ease-out ${
+            mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'
+          }`}
+          style={{ transitionDelay: '1100ms', filter: mounted ? 'blur(0)' : 'blur(4px)' }}
+        >
+          {loading ? (
+            <div className="h-12 w-64 animate-pulse rounded-full bg-[var(--muted)]" aria-label="Loading download" />
+          ) : asset ? (
+            <a
+              href={asset.browser_download_url}
+              className="pill-btn pill-btn-primary px-8 py-3.5 text-[15px] animate-glow-pulse"
+              style={{
+                boxShadow: '0 4px 30px rgba(246,245,242,0.08), 0 0 80px rgba(246,245,242,0.03)',
+                animationDelay: '2s',
+              }}
+            >
+              <ArrowDownToLine className="size-[18px]" aria-hidden="true" />
+              Download for {platformName}
+              {asset.size > 0 ? (
+                <span className="font-medium opacity-50">({formatBytes(asset.size)})</span>
+              ) : null}
+            </a>
+          ) : (
+            <a
+              href="#download"
+              className="pill-btn pill-btn-primary px-8 py-3.5 text-[15px] animate-glow-pulse"
+              style={{
+                boxShadow: '0 4px 30px rgba(246,245,242,0.08), 0 0 80px rgba(246,245,242,0.03)',
+                animationDelay: '2s',
+              }}
+            >
+              <ArrowDownToLine className="size-[18px]" aria-hidden="true" />
+              Download Songnest
+            </a>
+          )}
+          <a href="#download" className="pill-btn pill-btn-ghost px-6 py-3.5 text-[14px]">
+            Other platforms
           </a>
-        ) : (
+        </div>
+
+        {/* Stats ribbon with counter animation */}
+        <div
+          className={`mt-8 flex flex-wrap items-center justify-center gap-4 text-[13px] text-[var(--muted-foreground)] transition-all duration-[0.9s] ease-out ${
+            mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
+          }`}
+          style={{ transitionDelay: '1400ms' }}
+        >
+          <span className={mounted ? 'animate-count-up' : 'opacity-0'} style={{ animationDelay: '1500ms' }}>
+            Free &amp; open source
+          </span>
+          <span className="text-[var(--border)]">·</span>
+          <span className={`tabular-nums ${mounted ? 'animate-count-up' : 'opacity-0'}`} style={{ animationDelay: '1700ms' }}>
+            {pending ? '—' : `${formatCount(animatedDownloads)} downloads`}
+          </span>
+          <span className="text-[var(--border)]">·</span>
           <a
-            href="#download"
-            className="inline-flex items-center gap-2 rounded-full bg-[#fefefe] px-5 py-2.5 text-[15px] font-medium text-[#010002] transition-opacity hover:opacity-90"
+            href={WHATSAPP_URL}
+            target="_blank"
+            rel="noreferrer"
+            className={`inline-flex items-center gap-1.5 transition-colors hover:text-[var(--foreground)] ${mounted ? 'animate-count-up' : 'opacity-0'}`}
+            style={{ animationDelay: '1900ms' }}
           >
-            <MonitorDown className="size-4" aria-hidden="true" />
-            See downloads
+            <MessagesSquare className="size-3.5" aria-hidden="true" />
+            Community
           </a>
-        )}
-        <a
-          href="#releases"
-          className="rounded-full border border-[#3a3a3a] px-5 py-2.5 text-[15px] text-[#dcdcdc] transition-opacity hover:opacity-80"
-        >
-          Browse all versions
-        </a>
-        <a
-          href={WHATSAPP_URL}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-2 rounded-full border border-[#3a3a3a] px-5 py-2.5 text-[15px] text-[#dcdcdc] transition-opacity hover:opacity-80"
-        >
-          <MessagesSquare className="size-4" aria-hidden="true" />
-          Join our WhatsApp community
-        </a>
+        </div>
       </div>
-      <dl className="mt-8 grid max-w-lg grid-cols-3 gap-3 border-t border-[#3a3a3a] pt-5">
-        <div className="min-w-0">
-          <dt className="text-[12px] tracking-wide text-[#6a6a6a] uppercase">Downloads</dt>
-          <dd className="mt-1 text-[20px] leading-none font-medium tabular-nums">
-            {pending ? '—' : formatCount(stats.totalDownloads)}
-          </dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-[12px] tracking-wide text-[#6a6a6a] uppercase">Latest</dt>
-          <dd className="mt-1 truncate text-[20px] leading-none font-medium tabular-nums">
-            {pending ? '—' : (stats.latestTag ?? '—')}
-          </dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-[12px] tracking-wide text-[#6a6a6a] uppercase">Releases</dt>
-          <dd className="mt-1 text-[20px] leading-none font-medium tabular-nums">
-            {pending ? '—' : formatCount(stats.releaseCount)}
-          </dd>
-        </div>
-      </dl>
-      <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[#6a6a6a]">
-        <span>Free and open source (MIT / Apache-2.0)</span>
-        <a href="#analytics" className="text-[#dcdcdc] underline underline-offset-4 hover:text-white">
-          See download analytics
-        </a>
-      </p>
     </section>
   )
 }

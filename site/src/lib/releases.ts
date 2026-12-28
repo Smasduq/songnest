@@ -227,8 +227,8 @@ export function pickAndroidAsset(assets: ReleaseAsset[], abi: AndroidAbi): Relea
 
 /**
  * Guess the phone's CPU family. Chromium exposes a bitness hint via
- * `userAgentData` on some builds; everything else falls back to arm64, which
- * is right for the overwhelming majority of Android devices.
+ * `userAgentData` on some builds; falls back to UA string parsing, then
+ * defaults to `universal` (works on all architectures) when uncertain.
  */
 export function detectAndroidAbi(): AndroidAbi {
   if (typeof navigator === 'undefined') return 'universal'
@@ -240,9 +240,10 @@ export function detectAndroidAbi(): AndroidAbi {
   if (bitness === '64') return 'arm64'
   const arch = nav.userAgentData?.architecture?.toLowerCase()
   if (arch === 'arm') return 'armv7'
+  if (arch === 'arm64') return 'arm64'
   const ua = navigator.userAgent.toLowerCase()
-  // x86 phones exist but are vanishingly rare; treat unknown Android as arm64.
-  if (ua.includes('android')) return 'arm64'
+  if (ua.includes('armv7') || ua.includes('armeabi')) return 'armv7'
+  if (ua.includes('arm64') || ua.includes('aarch64')) return 'arm64'
   return 'universal'
 }
 

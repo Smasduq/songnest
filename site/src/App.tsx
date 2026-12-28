@@ -7,6 +7,7 @@ import DownloadLatest from './components/DownloadLatest.tsx'
 import PackageManagers from './components/PackageManagers.tsx'
 import Faq from './components/Faq.tsx'
 import SiteFooter from './components/SiteFooter.tsx'
+import Particles from './components/Particles.tsx'
 import Privacy from './pages/Privacy.tsx'
 import Terms from './pages/Terms.tsx'
 import Analytics from './pages/Analytics.tsx'
@@ -17,7 +18,7 @@ const ReleaseList = lazy(() => import('./components/ReleaseList.tsx'))
 type SitePage = 'home' | 'privacy' | 'terms' | 'analytics'
 
 function pageFromHash(): SitePage {
-  if (typeof window === 'undefined') return 'home' // prerendered HTML has no location
+  if (typeof window === 'undefined') return 'home'
   const hash = window.location.hash.replace(/^#/, '').split('?')[0]
   if (hash === 'privacy') return 'privacy'
   if (hash === 'terms') return 'terms'
@@ -62,11 +63,13 @@ export default function App() {
     }
   }, [])
 
-  const latest = useMemo(() => releases[0] ?? null, [releases])
+  const latest = useMemo(() => releases.find((r) => !r.prerelease) ?? releases[0] ?? null, [releases])
 
   if (page !== 'home') {
     return (
-      <div id="top" className="min-h-dvh bg-[#171717] text-[#f5f5f4]">
+      <div id="top" className="min-h-dvh bg-[var(--background)] text-[var(--foreground)]">
+        <div className="aurora" aria-hidden="true" />
+        <Particles />
         <SiteHeader />
         <main>
           {page === 'privacy' ? (
@@ -83,7 +86,9 @@ export default function App() {
   }
 
   return (
-    <div id="top" className="min-h-dvh bg-[#171717] text-[#f5f5f4]">
+    <div id="top" className="min-h-dvh bg-[var(--background)] text-[var(--foreground)]">
+      <div className="aurora" aria-hidden="true" />
+      <Particles />
       <SiteHeader />
       <main>
         <Hero latest={latest} loading={loading} error={error} releases={releases} />
@@ -93,8 +98,8 @@ export default function App() {
         <PackageManagers />
         <Suspense
           fallback={
-            <div className="mx-auto max-w-6xl px-4 py-10" aria-label="Loading releases section">
-              <div className="h-44 animate-pulse rounded-[15px] bg-[#262626]" />
+            <div className="mx-auto max-w-5xl px-4 py-10" aria-label="Loading releases section">
+              <div className="h-40 animate-pulse rounded-[16px] bg-[var(--muted)]" />
             </div>
           }
         >
