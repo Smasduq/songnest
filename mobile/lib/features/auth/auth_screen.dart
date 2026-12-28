@@ -278,27 +278,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
             left: 0,
             right: 0,
             child: Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: c.primary,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(LucideIcons.gem, size: 16, color: c.primaryForeground),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Songnest',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: c.foreground,
-                    ),
-                  ),
-                ],
+              child: Image.asset(
+                'assets/images/songnest_logo.png',
+                width: 32,
+                height: 32,
               ),
             ),
           ),
@@ -944,24 +927,68 @@ class _OAuthButton extends StatelessWidget {
     final disabled = onPressed == null;
     return Opacity(
       opacity: disabled ? 0.4 : 1.0,
-      child: OutlinedButton.icon(
+      child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
           shape: const StadiumBorder(),
           side: BorderSide(color: colors.foreground.withValues(alpha: 0.15)),
           backgroundColor: colors.card.withValues(alpha: 0.3),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         ),
-        icon: Icon(icon, size: 20, color: colors.foreground),
-        label: Text(
-          label,
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: colors.foreground,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildProviderLogo(label, 20),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+                color: colors.foreground,
+              ),
+            ),
+          ],
         ),
       ),
     );
+  }
+
+  Widget _buildProviderLogo(String provider, double size) {
+    if (provider == 'Google') {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: const Color(0xFFEA4335),
+          borderRadius: BorderRadius.circular(2),
+        ),
+        child: Center(
+          child: Text(
+            'G',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: size * 0.6,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      );
+    } else if (provider == 'GitHub') {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: colors.foreground,
+          borderRadius: BorderRadius.circular(2),
+        ),
+        child: Center(
+          child: Icon(Icons.code_rounded,
+              size: size * 0.65, color: colors.background),
+        ),
+      );
+    }
+    return Icon(icon, size: size, color: colors.foreground);
   }
 }
 
