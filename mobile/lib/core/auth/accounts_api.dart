@@ -80,6 +80,7 @@ class LikeRecord {
     this.artist = '',
     this.album = '',
     this.cover = '',
+    this.duration = 0,
   });
 
   final String trackId;
@@ -90,6 +91,7 @@ class LikeRecord {
   final String artist;
   final String album;
   final String cover;
+  final int duration;
 
   factory LikeRecord.fromJson(Map<String, dynamic> json) => LikeRecord(
         trackId: json['track_id'] as String? ?? '',
@@ -100,6 +102,7 @@ class LikeRecord {
         artist: json['artist'] as String? ?? '',
         album: json['album'] as String? ?? '',
         cover: json['cover'] as String? ?? '',
+        duration: (json['duration'] as num?)?.toInt() ?? 0,
       );
 }
 

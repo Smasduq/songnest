@@ -326,6 +326,7 @@ class MusicDataController extends Notifier<MusicDataState> {
               artist: song.artist,
               album: song.album,
               cover: song.coverUrl,
+              duration: song.duration,
             ),
           ]
         : state.likedRows.where((r) => r.key != key).toList();

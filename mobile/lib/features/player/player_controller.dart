@@ -348,26 +348,23 @@ class PlayerController extends Notifier<PlayerState> {
           saved.positionSeconds,
           math.max(0.0, track.duration - 1.0),
         );
+        // Never auto-play on cold restore — just load the track at the saved
+        // position so the notification shows the last song without surprising
+        // the user with audio on app launch or phone restart.
         unawaited(_loadAt(
           state.queue.length + libIdx,
           startAt: Duration(milliseconds: (clampSec * 1000).round()),
-          autoPlay: saved.wasPlaying,
+          autoPlay: false,
         ));
         return;
       }
     }
 
+    // Track not in library with a stream URL — try to show it in the UI
+    // without resolving/playing. Only resolve if the user manually taps play.
     final dz = saved.song.deezerId ?? dzOf(saved.song);
     if (dz == null) return;
     _restoreAttempted = true;
-    if (!saved.wasPlaying) return;
-    unawaited(
-      playDz(
-        dz,
-        hint: saved.song.copyWith(deezerId: dz, streamUrl: ''),
-        startAtSeconds: saved.positionSeconds,
-      ),
-    );
   }
 
   void playSong(Song song) {

@@ -23,7 +23,7 @@ class LocalMusicDatabase {
     }
     _db = await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE IF NOT EXISTS tracks (
@@ -56,7 +56,8 @@ class LocalMusicDatabase {
             album TEXT NOT NULL DEFAULT '',
             cover TEXT NOT NULL DEFAULT '',
             liked_at INTEGER NOT NULL,
-            synced_at INTEGER
+            synced_at INTEGER,
+            duration INTEGER NOT NULL DEFAULT 0
           )
         ''');
         await db.execute('''
@@ -81,6 +82,9 @@ class LocalMusicDatabase {
         if (oldVersion < 4) {
           await _migrateToV4(db);
         }
+        if (oldVersion < 5) {
+          await _migrateToV5(db);
+        }
       },
     );
     return _db!;
@@ -90,6 +94,14 @@ class LocalMusicDatabase {
     try {
       await db.execute(
         "ALTER TABLE liked ADD COLUMN synced_at INTEGER",
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _migrateToV5(Database db) async {
+    try {
+      await db.execute(
+        "ALTER TABLE liked ADD COLUMN duration INTEGER NOT NULL DEFAULT 0",
       );
     } catch (_) {}
   }
@@ -310,6 +322,7 @@ class LocalMusicDatabase {
             artist: r['artist'] as String? ?? '',
             album: r['album'] as String? ?? '',
             cover: r['cover'] as String? ?? '',
+            duration: (r['duration'] as num?)?.toInt() ?? 0,
           ),
         )
         .toList();
@@ -321,6 +334,7 @@ class LocalMusicDatabase {
     required String artist,
     required String album,
     required String cover,
+    int duration = 0,
   }) async {
     final db = await database;
     await db.insert(
@@ -333,6 +347,7 @@ class LocalMusicDatabase {
         'cover': cover,
         'liked_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
         'synced_at': null,
+        'duration': duration,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
@@ -368,6 +383,7 @@ class LocalMusicDatabase {
     required String artist,
     required String album,
     required String cover,
+    int duration = 0,
   }) async {
     final db = await database;
     await db.insert(
@@ -380,6 +396,7 @@ class LocalMusicDatabase {
         'cover': cover,
         'liked_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
         'synced_at': -1,
+        'duration': duration,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
@@ -393,6 +410,7 @@ class LocalMusicDatabase {
     required String cover,
     required bool liked,
     required String updatedAt,
+    int duration = 0,
   }) async {
     final db = await database;
     int epoch;
@@ -413,6 +431,7 @@ class LocalMusicDatabase {
           'cover': cover,
           'liked_at': epoch,
           'synced_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+          'duration': duration,
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
       );

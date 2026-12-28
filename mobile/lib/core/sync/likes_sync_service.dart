@@ -116,6 +116,7 @@ class LikesSyncController extends Notifier<SyncStatus> {
         'artist': row['artist'] as String? ?? '',
         'album': row['album'] as String? ?? '',
         'cover': row['cover'] as String? ?? '',
+        'duration': (row['duration'] as num?)?.toInt() ?? 0,
       };
     }).toList();
 
@@ -160,6 +161,7 @@ class LikesSyncController extends Notifier<SyncStatus> {
           cover: change.cover,
           liked: change.liked,
           updatedAt: change.updatedAt,
+          duration: change.duration,
         );
       }
 

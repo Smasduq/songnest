@@ -159,6 +159,7 @@ class LikedRow {
     required this.artist,
     required this.album,
     required this.cover,
+    this.duration = 0,
   });
 
   final String key;
@@ -166,6 +167,7 @@ class LikedRow {
   final String artist;
   final String album;
   final String cover;
+  final int duration;
 
   factory LikedRow.fromJson(Map<String, dynamic> json) {
     return LikedRow(
@@ -174,6 +176,7 @@ class LikedRow {
       artist: json['artist'] as String? ?? '',
       album: json['album'] as String? ?? '',
       cover: json['cover'] as String? ?? '',
+      duration: (json['duration'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -186,7 +189,7 @@ class LikedRow {
         title: title,
         artist: artist,
         album: album,
-        duration: 0,
+        duration: duration,
         coverUrl: cover,
         streamUrl: '',
         deezerId: parsed,
@@ -203,7 +206,7 @@ class LikedRow {
       title: title,
       artist: artist,
       album: album,
-      duration: 0,
+      duration: duration,
       coverUrl: cover,
       streamUrl: '',
       deezerId: null,

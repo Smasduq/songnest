@@ -51,6 +51,8 @@ pub struct LikeChange {
     pub album: String,
     #[serde(default)]
     pub cover: String,
+    #[serde(default)]
+    pub duration: i32,
 }
 
 /// A stored like row (what pulls return, plus per-row cursor).
@@ -64,6 +66,7 @@ pub struct LikeRecord {
     pub artist: String,
     pub album: String,
     pub cover: String,
+    pub duration: i32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -100,7 +103,7 @@ pub async fn pull_likes(
     let user_id = authenticate(&headers, &state.config.jwt_secret)?;
     let since = query.since.max(0);
     let changes: Vec<LikeRecord> = sqlx::query_as(
-        "SELECT track_id, liked, updated_at, version, title, artist, album, cover
+        "SELECT track_id, liked, updated_at, version, title, artist, album, cover, duration
          FROM likes WHERE user_id = $1 AND version > $2
          ORDER BY version ASC LIMIT $3",
     )
@@ -181,7 +184,7 @@ async fn apply_change(
     change: &LikeChange,
 ) -> Result<bool, AppError> {
     let stored: Option<LikeRecord> = sqlx::query_as(
-        "SELECT track_id, liked, updated_at, version, title, artist, album, cover
+        "SELECT track_id, liked, updated_at, version, title, artist, album, cover, duration
          FROM likes WHERE user_id = $1 AND track_id = $2",
     )
     .bind(user_id)
@@ -193,8 +196,8 @@ async fn apply_change(
         None => {
             sqlx::query(
                 "INSERT INTO likes
-                 (user_id, track_id, liked, updated_at, version, title, artist, album, cover)
-                 VALUES ($1, $2, $3, $4, nextval('sync_version_seq'), $5, $6, $7, $8)",
+                 (user_id, track_id, liked, updated_at, version, title, artist, album, cover, duration)
+                 VALUES ($1, $2, $3, $4, nextval('sync_version_seq'), $5, $6, $7, $8, $9)",
             )
             .bind(user_id)
             .bind(change.track_id.trim())
@@ -204,6 +207,7 @@ async fn apply_change(
             .bind(change.artist.trim())
             .bind(change.album.trim())
             .bind(change.cover.trim())
+            .bind(change.duration)
             .execute(&state.pool)
             .await?;
             Ok(true)
@@ -215,7 +219,7 @@ async fn apply_change(
             sqlx::query(
                 "UPDATE likes SET liked = $3, updated_at = $4,
                  version = nextval('sync_version_seq'),
-                 title = $5, artist = $6, album = $7, cover = $8
+                 title = $5, artist = $6, album = $7, cover = $8, duration = $9
                  WHERE user_id = $1 AND track_id = $2",
             )
             .bind(user_id)
@@ -226,6 +230,7 @@ async fn apply_change(
             .bind(change.artist.trim())
             .bind(change.album.trim())
             .bind(change.cover.trim())
+            .bind(change.duration)
             .execute(&state.pool)
             .await?;
             Ok(true)
@@ -269,6 +274,7 @@ mod tests {
             artist: "A".to_owned(),
             album: String::new(),
             cover: String::new(),
+            duration: 0,
         }
     }
 
@@ -281,6 +287,7 @@ mod tests {
             artist: "A".to_owned(),
             album: String::new(),
             cover: String::new(),
+            duration: 0,
         }
     }
 
