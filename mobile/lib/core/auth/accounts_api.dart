@@ -106,33 +106,6 @@ class LikeRecord {
       );
 }
 
-class GitHubDeviceStart {
-  const GitHubDeviceStart({
-    required this.userCode,
-    required this.verificationUri,
-    required this.deviceCode,
-    required this.expiresIn,
-    required this.interval,
-  });
-
-  final String userCode;
-  final String verificationUri;
-  final String deviceCode;
-  final int expiresIn;
-  final int interval;
-
-  factory GitHubDeviceStart.fromJson(Map<String, dynamic> json) =>
-      GitHubDeviceStart(
-        userCode: json['user_code'] as String? ?? '',
-        verificationUri: json['verification_uri'] as String? ?? '',
-        deviceCode: json['device_code'] as String? ?? '',
-        expiresIn: (json['expires_in'] as num?)?.toInt() ?? 300,
-        interval: (json['interval'] as num?)?.toInt() ?? 5,
-      );
-}
-
-class GitHubDevicePendingException implements Exception {}
-
 class PushResponse {
   const PushResponse({
     required this.cursor,
@@ -329,73 +302,24 @@ class AccountsApi {
     });
   }
 
-  Future<String> googleStartUrl({required String returnTo}) {
+  Future<String> startOAuth(String provider) {
     return _withClient((client) async {
-      final uri = Uri.parse('$_baseUrl/auth/google/start').replace(
+      final uri = Uri.parse('$_baseUrl/auth/$provider/start').replace(
         queryParameters: {
-          'redirect_uri': '$_baseUrl/auth/google/web-callback',
-          'return_to': returnTo,
+          'redirect_uri': 'http://127.0.0.1:8788/auth/$provider/web-callback',
+          'return_to': 'songnest://auth',
         },
       );
       final res = await client.get(uri).timeout(const Duration(seconds: 15));
       if (res.statusCode < 200 || res.statusCode >= 300) {
         final body = _tryDecodeBody(res.body);
         throw AccountsApiException(
-          body ?? 'Google login is not available',
+          body ?? '$provider login is not available',
           statusCode: res.statusCode,
         );
       }
       final json = jsonDecode(res.body) as Map<String, dynamic>;
       return json['authorize_url'] as String;
-    });
-  }
-
-  Future<GitHubDeviceStart> githubDeviceStart() {
-    return _withClient((client) async {
-      final res = await client
-          .post(
-            Uri.parse('$_baseUrl/auth/github/device/start'),
-            headers: {'Content-Type': 'application/json'},
-          )
-          .timeout(const Duration(seconds: 15));
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        final body = _tryDecodeBody(res.body);
-        throw AccountsApiException(
-          body ?? 'GitHub login is not available',
-          statusCode: res.statusCode,
-        );
-      }
-      return GitHubDeviceStart.fromJson(
-          jsonDecode(res.body) as Map<String, dynamic>);
-    });
-  }
-
-  Future<TokenPair> githubDevicePoll(String deviceCode) {
-    return _withClient((client) async {
-      final res = await client
-          .post(
-            Uri.parse('$_baseUrl/auth/github/device/poll'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'device_code': deviceCode}),
-          )
-          .timeout(const Duration(seconds: 15));
-      if (res.statusCode == 202) {
-        throw GitHubDevicePendingException();
-      }
-      if (res.statusCode == 410) {
-        throw const AccountsApiException(
-          'GitHub login expired — start over',
-          statusCode: 410,
-        );
-      }
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        final body = _tryDecodeBody(res.body);
-        throw AccountsApiException(
-          body ?? 'GitHub login failed',
-          statusCode: res.statusCode,
-        );
-      }
-      return TokenPair.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
     });
   }
 
