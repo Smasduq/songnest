@@ -53,6 +53,7 @@ dependencies:
   file_picker: ^13.6.3
   crypto: ^3.0.8
   flutter_secure_storage: ^11.2.0
+  flutter_web_auth_2: ^6.1.0
 
 dev_dependencies:
   flutter_test:

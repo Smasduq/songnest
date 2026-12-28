@@ -88,6 +88,15 @@ class AuthController extends AsyncNotifier<AuthState> {
     }
   }
 
+  Future<void> completeOAuthLogin(TokenPair pair) async {
+    await _tokenStore.saveTokens(pair);
+    state = AsyncData(AuthAuthenticated(
+      email: pair.user.email,
+      username: pair.user.username,
+      userId: pair.user.id,
+    ));
+  }
+
   Future<void> signOut() async {
     final refresh = await _tokenStore.refreshToken;
     if (refresh != null) {

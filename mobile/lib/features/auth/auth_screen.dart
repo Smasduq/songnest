@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/auth/accounts_api.dart';
 import '../../core/auth/auth_provider.dart';
@@ -40,6 +45,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
   _ModalStatus _modalStatus = _ModalStatus.closed;
   String _modalError = '';
 
+  // GitHub device flow state.
+  String _githubUserCode = '';
+  String _githubVerificationUri = '';
+  bool _githubPollCancelled = false;
+
   bool get _isEmailValid =>
       RegExp(r'\S+@\S+\.\S+').hasMatch(_emailCtrl.text.trim());
   bool get _isPasswordValid => _passwordCtrl.text.length >= 8;
@@ -74,6 +84,120 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
     } else if (_step == _AuthStep.password) {
       setState(() => _step = _AuthStep.email);
     }
+  }
+
+  Future<void> _doGoogleSignIn() async {
+    if (_modalStatus != _ModalStatus.closed) return;
+    setState(() => _modalStatus = _ModalStatus.loading);
+    try {
+      final api = ref.read(accountsApiProvider);
+      final authorizeUrl =
+          await api.googleStartUrl(returnTo: 'songnest://auth');
+      final resultUrl = await FlutterWebAuth2.authenticate(
+        url: authorizeUrl,
+        callbackUrlScheme: 'songnest',
+      );
+      final fragment = Uri.parse(resultUrl).fragment;
+      const prefix = 'songnest_auth=';
+      if (!fragment.startsWith(prefix)) {
+        throw const AccountsApiException('Invalid Google response');
+      }
+      final pairJson = Uri.decodeComponent(fragment.substring(prefix.length));
+      final pair =
+          TokenPair.fromJson(jsonDecode(pairJson) as Map<String, dynamic>);
+      await ref.read(authProvider.notifier).completeOAuthLogin(pair);
+      if (!mounted) return;
+      setState(() => _modalStatus = _ModalStatus.success);
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted) widget.onSuccess?.call();
+      });
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      if (e.code == 'CANCELED') {
+        setState(() {
+          _modalStatus = _ModalStatus.closed;
+          _modalError = '';
+        });
+        return;
+      }
+      setState(() {
+        _modalStatus = _ModalStatus.error;
+        _modalError = 'Google sign-in failed — try again.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is AccountsApiException
+          ? e.message
+          : 'Google sign-in failed — try again.';
+      setState(() {
+        _modalStatus = _ModalStatus.error;
+        _modalError = msg;
+      });
+    }
+  }
+
+  Future<void> _doGitHubSignIn() async {
+    if (_modalStatus != _ModalStatus.closed) return;
+    setState(() => _modalStatus = _ModalStatus.loading);
+    _githubPollCancelled = false;
+    try {
+      final api = ref.read(accountsApiProvider);
+      final device = await api.githubDeviceStart();
+      if (!mounted) return;
+      setState(() {
+        _githubUserCode = device.userCode;
+        _githubVerificationUri = device.verificationUri;
+        _modalStatus = _ModalStatus.githubDevice;
+      });
+      launchUrl(Uri.parse(device.verificationUri),
+          mode: LaunchMode.externalApplication);
+      final pair = await _pollGitHubDevice(
+          api, device.deviceCode, device.interval);
+      await ref.read(authProvider.notifier).completeOAuthLogin(pair);
+      if (!mounted) return;
+      setState(() => _modalStatus = _ModalStatus.success);
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted) widget.onSuccess?.call();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      if (_githubPollCancelled) {
+        setState(() {
+          _modalStatus = _ModalStatus.closed;
+          _modalError = '';
+        });
+        return;
+      }
+      final msg = e is AccountsApiException
+          ? e.message
+          : 'GitHub sign-in failed — try again.';
+      setState(() {
+        _modalStatus = _ModalStatus.error;
+        _modalError = msg;
+      });
+    }
+  }
+
+  Future<TokenPair> _pollGitHubDevice(
+      AccountsApi api, String deviceCode, int interval) async {
+    while (mounted && !_githubPollCancelled) {
+      await Future.delayed(Duration(seconds: interval));
+      if (!mounted || _githubPollCancelled) break;
+      try {
+        return await api.githubDevicePoll(deviceCode);
+      } on GitHubDevicePendingException {
+        continue;
+      }
+    }
+    throw const AccountsApiException('Cancelled');
+  }
+
+  void _cancelGitHubDevice() {
+    _githubPollCancelled = true;
+    setState(() {
+      _modalStatus = _ModalStatus.closed;
+      _modalError = '';
+    });
   }
 
   void _handleConfirmSubmit() {
@@ -245,14 +369,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                   _OAuthButton(
                     label: 'Google',
                     icon: Icons.g_mobiledata_rounded,
-                    onPressed: null,
+                    onPressed: _doGoogleSignIn,
                     colors: c,
                   ),
                   const SizedBox(width: 12),
                   _OAuthButton(
                     label: 'GitHub',
                     icon: Icons.code_rounded,
-                    onPressed: null,
+                    onPressed: _doGitHubSignIn,
                     colors: c,
                   ),
                 ],
@@ -529,10 +653,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
 
   Widget _buildModal(SongnestColors c) {
     return GestureDetector(
-      onTap: _modalStatus == _ModalStatus.error ||
-              _modalStatus == _ModalStatus.success
+      onTap: _modalStatus == _ModalStatus.error
           ? _closeModal
-          : null,
+          : _modalStatus == _ModalStatus.success
+              ? _closeModal
+              : null,
       child: Container(
         color: Colors.black54,
         alignment: Alignment.center,
@@ -611,6 +736,112 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                     color: c.foreground,
                   ),
                 ),
+              ] else if (_modalStatus == _ModalStatus.githubDevice) ...[
+                Icon(Icons.code_rounded, size: 48, color: c.foreground),
+                const SizedBox(height: 16),
+                Text(
+                  'Enter this code on GitHub',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: c.foreground,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                GestureDetector(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: _githubUserCode));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: const Text('Code copied!'),
+                        duration: const Duration(seconds: 2),
+                        backgroundColor: c.card,
+                      ),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: c.muted,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: c.border),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _githubUserCode,
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            fontFamily: 'JetBrainsMono',
+                            letterSpacing: 4,
+                            color: c.foreground,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Icon(LucideIcons.copy,
+                            size: 18, color: c.mutedForeground),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: c.mutedForeground,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Waiting for approval...',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: c.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () {
+                        launchUrl(Uri.parse(_githubVerificationUri),
+                            mode: LaunchMode.externalApplication);
+                      },
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: c.border),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 10),
+                      ),
+                      child: Text(
+                        'Open GitHub',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: c.foreground,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    TextButton(
+                      onPressed: _cancelGitHubDevice,
+                      child: Text(
+                        'Cancel',
+                        style: TextStyle(color: c.mutedForeground),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ],
           ),
@@ -620,7 +851,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
   }
 }
 
-enum _ModalStatus { closed, loading, error, success }
+enum _ModalStatus { closed, loading, error, success, githubDevice }
 
 class _GlassInputRow extends StatelessWidget {
   const _GlassInputRow({super.key, required this.child});
@@ -723,7 +954,7 @@ class _OAuthButton extends StatelessWidget {
         ),
         icon: Icon(icon, size: 20, color: colors.foreground),
         label: Text(
-          disabled ? '$label (soon)' : label,
+          label,
           style: TextStyle(
             fontWeight: FontWeight.w700,
             color: colors.foreground,
