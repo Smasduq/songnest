@@ -306,8 +306,7 @@ class AccountsApi {
     return _withClient((client) async {
       final uri = Uri.parse('$_baseUrl/auth/$provider/start').replace(
         queryParameters: {
-          'redirect_uri': 'http://127.0.0.1:8788/auth/$provider/web-callback',
-          'return_to': 'songnest://auth',
+          'redirect_uri': 'songnest://callback',
         },
       );
       final res = await client.get(uri).timeout(const Duration(seconds: 15));
@@ -320,6 +319,32 @@ class AccountsApi {
       }
       final json = jsonDecode(res.body) as Map<String, dynamic>;
       return json['authorize_url'] as String;
+    });
+  }
+
+  Future<TokenPair> exchangeOAuthCode(
+    String provider,
+    String code,
+  ) {
+    return _withClient((client) async {
+      final res = await client
+          .post(
+            Uri.parse('$_baseUrl/auth/$provider/callback'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'code': code,
+              'redirect_uri': 'songnest://callback',
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        final body = _tryDecodeBody(res.body);
+        throw AccountsApiException(
+          body ?? '$provider login failed',
+          statusCode: res.statusCode,
+        );
+      }
+      return TokenPair.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
     });
   }
 

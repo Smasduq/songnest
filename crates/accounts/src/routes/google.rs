@@ -96,17 +96,13 @@ pub async fn callback(
     State(state): State<AppState>,
     Json(body): Json<CallbackBody>,
 ) -> Result<Json<TokenPair>, AppError> {
-    let (client_id, client_secret) = match (
-        state.config.google_client_id.clone(),
-        state.config.google_client_secret.clone(),
-    ) {
-        (Some(id), Some(secret)) => (id, secret),
-        _ => {
-            return Err(AppError::Auth(AuthError::InvalidInput(
-                "google login is not configured",
-            )));
-        }
-    };
+    let client_id = state
+        .config
+        .google_client_id
+        .clone()
+        .ok_or(AppError::Auth(AuthError::InvalidInput(
+            "google login is not configured",
+        )))?;
     let code = body.code.trim();
     if code.is_empty() || code.len() > 2048 {
         return Err(AppError::Auth(AuthError::InvalidInput(
@@ -116,15 +112,19 @@ pub async fn callback(
     let redirect = validate_redirect(&body.redirect_uri)?;
 
     let http = reqwest::Client::new();
+    let mut token_body = serde_json::json!({
+        "client_id": client_id,
+        "code": code,
+        "grant_type": "authorization_code",
+        "redirect_uri": redirect,
+    });
+    // Android clients don't have a secret; web clients do.
+    if let Some(secret) = &state.config.google_client_secret {
+        token_body["client_secret"] = serde_json::json!(secret);
+    }
     let token_res: GoogleTokenResponse = http
         .post("https://oauth2.googleapis.com/token")
-        .json(&serde_json::json!({
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "code": code,
-            "grant_type": "authorization_code",
-            "redirect_uri": redirect,
-        }))
+        .json(&token_body)
         .send()
         .await
         .map_err(|_| AppError::Auth(AuthError::Unauthorized))?

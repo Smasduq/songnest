@@ -84,21 +84,33 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
   Future<void> _doOAuthSignIn(String provider) async {
     if (_modalStatus != _ModalStatus.closed) return;
     setState(() => _modalStatus = _ModalStatus.loading);
+
     try {
       final api = ref.read(accountsApiProvider);
       final authorizeUrl = await api.startOAuth(provider);
+
+      // Open browser — flutter_web_auth_2 handles the callback
       final resultUrl = await FlutterWebAuth2.authenticate(
         url: authorizeUrl,
         callbackUrlScheme: 'songnest',
       );
-      final fragment = Uri.parse(resultUrl).fragment;
-      const prefix = 'songnest_auth=';
-      if (!fragment.startsWith(prefix)) {
+
+      // Parse code from redirect URI
+      final uri = Uri.parse(resultUrl);
+      final code = uri.queryParameters['code'];
+      final error = uri.queryParameters['error'];
+
+      if (error != null) {
+        throw AccountsApiException('Provider denied access: $error');
+      }
+
+      if (code == null) {
         throw AccountsApiException('Invalid $provider response');
       }
-      final pairJson = Uri.decodeComponent(fragment.substring(prefix.length));
-      final pair =
-          TokenPair.fromJson(jsonDecode(pairJson) as Map<String, dynamic>);
+
+      // Exchange code for tokens on backend
+      final pair = await api.exchangeOAuthCode(provider, code);
+
       await ref.read(authProvider.notifier).completeOAuthLogin(pair);
       if (!mounted) return;
       setState(() => _modalStatus = _ModalStatus.success);
@@ -779,36 +791,18 @@ class _OAuthButton extends StatelessWidget {
 
   Widget _buildProviderLogo(String provider, double size) {
     if (provider == 'Google') {
-      return Container(
+      return Image.asset(
+        'assets/images/google_logo.png',
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          color: const Color(0xFFEA4335),
-          borderRadius: BorderRadius.circular(2),
-        ),
-        child: Center(
-          child: Text(
-            'G',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: size * 0.6,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
+        fit: BoxFit.contain,
       );
     } else if (provider == 'GitHub') {
-      return Container(
+      return Image.asset(
+        'assets/images/github_logo.png',
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          color: colors.foreground,
-          borderRadius: BorderRadius.circular(2),
-        ),
-        child: Center(
-          child: Icon(Icons.code_rounded,
-              size: size * 0.65, color: colors.background),
-        ),
+        fit: BoxFit.contain,
       );
     }
     return Icon(icon, size: size, color: colors.foreground);
