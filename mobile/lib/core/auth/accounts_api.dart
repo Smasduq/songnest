@@ -302,11 +302,19 @@ class AccountsApi {
     });
   }
 
+  /// Start the server-side web-callback OAuth flow.
+  ///
+  /// The provider redirects to the server's own `/auth/<provider>/web-callback`,
+  /// the server exchanges the code, and returns an HTML page that bounces the
+  /// user back to `songnest://callback#songnest_auth=<tokens_json>`.
   Future<String> startOAuth(String provider) {
     return _withClient((client) async {
+      final redirectUri = '$_baseUrl/auth/$provider/web-callback';
+      const returnTo = 'songnest://callback';
       final uri = Uri.parse('$_baseUrl/auth/$provider/start').replace(
         queryParameters: {
-          'redirect_uri': 'songnest://callback',
+          'redirect_uri': redirectUri,
+          'return_to': returnTo,
         },
       );
       final res = await client.get(uri).timeout(const Duration(seconds: 15));
@@ -319,32 +327,6 @@ class AccountsApi {
       }
       final json = jsonDecode(res.body) as Map<String, dynamic>;
       return json['authorize_url'] as String;
-    });
-  }
-
-  Future<TokenPair> exchangeOAuthCode(
-    String provider,
-    String code,
-  ) {
-    return _withClient((client) async {
-      final res = await client
-          .post(
-            Uri.parse('$_baseUrl/auth/$provider/callback'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'code': code,
-              'redirect_uri': 'songnest://callback',
-            }),
-          )
-          .timeout(const Duration(seconds: 15));
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        final body = _tryDecodeBody(res.body);
-        throw AccountsApiException(
-          body ?? '$provider login failed',
-          statusCode: res.statusCode,
-        );
-      }
-      return TokenPair.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
     });
   }
 
