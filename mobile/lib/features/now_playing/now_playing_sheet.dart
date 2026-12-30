@@ -756,65 +756,102 @@ class _NowPlayingSheetState extends ConsumerState<NowPlayingSheet> {
 
                                 if (!full && widget.lyricsBuilder != null) ...[
                                   const SizedBox(height: 14),
-                                  AnimatedContainer(
-                                    duration: context.reduceMotion
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 300),
-                                    padding: const EdgeInsets.fromLTRB(
-                                      18,
-                                      16,
-                                      16,
-                                      16,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: spotifyLyricsSurfaceColor(
-                                        c.artworkTint,
-                                      ),
-                                      borderRadius: BorderRadius.circular(18),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(18),
+                                    child: Stack(
                                       children: [
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            const Text(
-                                              'Lyrics',
-                                              style: TextStyle(
-                                                fontSize: 16.5,
-                                                fontWeight: FontWeight.w800,
-                                                letterSpacing: -0.2,
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                            Material(
-                                              color: Colors.black
-                                                  .withValues(alpha: 0.28),
-                                              shape: const CircleBorder(),
-                                              clipBehavior: Clip.antiAlias,
-                                              child: IconButton(
-                                                onPressed:
-                                                    navCtrl.openFullScreenLyrics,
-                                                tooltip: 'Expand lyrics',
-                                                constraints:
-                                                    const BoxConstraints(
-                                                  minWidth: 34,
-                                                  minHeight: 34,
+                                        // Song artwork (visible through the glass blur)
+                                        Positioned.fill(
+                                          child: track.coverUrl.isNotEmpty
+                                              ? SongArtworkImage(
+                                                  url: track.coverUrl,
+                                                  fit: BoxFit.cover,
+                                                )
+                                              : ColoredBox(
+                                                  color:
+                                                      spotifyLyricsSurfaceColor(
+                                                    c.artworkTint,
+                                                  ),
                                                 ),
-                                                padding: EdgeInsets.zero,
-                                                icon: const Icon(
-                                                  Icons.open_in_full_rounded,
-                                                  size: 16,
-                                                  color: Colors.white,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
                                         ),
-                                        const SizedBox(height: 6),
-                                        widget.lyricsBuilder!(track),
+                                        // Glass overlay matching nav bar style
+                                        Positioned.fill(
+                                          child: BackdropFilter(
+                                            filter: ImageFilter.blur(
+                                              sigmaX: 24,
+                                              sigmaY: 24,
+                                            ),
+                                            child: DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFF0A0A0D)
+                                                    .withValues(alpha: 0.72),
+                                                border: Border.all(
+                                                  color: c.foreground
+                                                      .withValues(alpha: 0.14),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        // Content
+                                        Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            18,
+                                            16,
+                                            16,
+                                            16,
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
+                                                children: [
+                                                  const Text(
+                                                    'Lyrics',
+                                                    style: TextStyle(
+                                                      fontSize: 16.5,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      letterSpacing: -0.2,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                  Material(
+                                                    color: Colors.black
+                                                        .withValues(
+                                                            alpha: 0.28),
+                                                    shape: const CircleBorder(),
+                                                    clipBehavior:
+                                                        Clip.antiAlias,
+                                                    child: IconButton(
+                                                      onPressed: navCtrl
+                                                          .openFullScreenLyrics,
+                                                      tooltip: 'Expand lyrics',
+                                                      constraints:
+                                                          const BoxConstraints(
+                                                        minWidth: 34,
+                                                        minHeight: 34,
+                                                      ),
+                                                      padding: EdgeInsets.zero,
+                                                      icon: const Icon(
+                                                        Icons
+                                                            .open_in_full_rounded,
+                                                        size: 16,
+                                                        color: Colors.white,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 6),
+                                              widget.lyricsBuilder!(track),
+                                            ],
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),

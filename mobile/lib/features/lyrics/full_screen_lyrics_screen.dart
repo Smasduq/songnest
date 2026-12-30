@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +7,7 @@ import '../../core/api/music_api_client.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/marquee.dart';
+import '../../shared/widgets/song_artwork.dart';
 import '../player/player_controller.dart';
 import '../share/share_card_sheet.dart';
 import 'lyrics_panel.dart';
@@ -35,17 +38,38 @@ class FullScreenLyricsScreen extends ConsumerWidget {
     final progress = durSecs > 0
         ? (time.positionSeconds / durSecs).clamp(0.0, 1.0)
         : 0.0;
-    final surfaceColor = spotifyLyricsSurfaceColor(c.artworkTint);
+    final hasCover = track != null && track.coverUrl.isNotEmpty;
 
     return Material(
-      color: surfaceColor,
-      child: AnimatedContainer(
-        duration: context.reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 350),
-        color: surfaceColor,
-        child: Column(
-          children: [
+      color: const Color(0xFF0A0A0D),
+      child: Stack(
+        children: [
+          // Song artwork (visible through the glass blur)
+          if (hasCover)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: SongArtworkImage(
+                  url: track.coverUrl,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+          // Glass overlay matching nav bar style
+          Positioned.fill(
+            child: IgnorePointer(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0A0A0D)
+                        .withValues(alpha: 0.72),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Column(
+            children: [
             // Spotify top bar: circular dismiss + centered title/artist
             Padding(
               padding: EdgeInsets.only(
@@ -272,6 +296,7 @@ class FullScreenLyricsScreen extends ConsumerWidget {
             ],
           ],
         ),
+      ],
       ),
     );
   }
