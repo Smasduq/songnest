@@ -1,13 +1,14 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../app/navigation_controller.dart';
 import '../../app/providers.dart';
+import '../../core/platform/platform_utils.dart';
 import '../../app/toast_controller.dart';
 import '../../core/auth/auth_provider.dart';
 import '../../core/sync/likes_sync_service.dart';
@@ -432,7 +433,7 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
   Future<void> _exportBackup({required bool shareAfter}) async {
     setState(() => _exporting = true);
     try {
-      HapticFeedback.mediumImpact();
+      Haptics.mediumImpact();
       final file = await SongnestBackupService.saveBackupToFile(
         db: ref.read(localDbProvider),
         prefs: ref.read(prefsStoreProvider),

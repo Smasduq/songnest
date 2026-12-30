@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../core/platform/platform_utils.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/glass_container.dart';
 import '../account/account_center_screen.dart';
@@ -79,7 +79,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _next() {
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
     if (_page < 3) {
       _pageCtrl.nextPage(
         duration: const Duration(milliseconds: 340),
@@ -92,7 +92,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   void _prev() {
     if (_page <= 0) return;
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
     _pageCtrl.previousPage(
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOutCubic,
@@ -698,7 +698,7 @@ class _PersonalizeSlide extends StatelessWidget {
                 final active = palette == p;
                 return GestureDetector(
                   onTap: () {
-                    HapticFeedback.selectionClick();
+                    Haptics.selectionClick();
                     onSelectPalette(p);
                   },
                   child: SizedBox(
@@ -780,7 +780,7 @@ class _PersonalizeSlide extends StatelessWidget {
                 final active = font == f;
                 return GestureDetector(
                   onTap: () {
-                    HapticFeedback.selectionClick();
+                    Haptics.selectionClick();
                     onSelectFont(f);
                   },
                   child: AnimatedContainer(

@@ -2,8 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
-import 'package:flutter/services.dart';
-
+import '../../core/platform/platform_utils.dart';
 import '../../core/theme/songnest_theme.dart';
 import 'liquid_glass.dart';
 
@@ -190,7 +189,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
     _posCtrl.value = nextPos;
     final nearest = nextPos.round().clamp(0, widget.items.length - 1);
     _lastHapticIndex = nearest;
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
   }
 
   void _handleDragUpdate(DragUpdateDetails details, double innerWidth) {
@@ -211,7 +210,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
     final nearest = nextPos.round().clamp(0, widget.items.length - 1);
     if (nearest != _lastHapticIndex) {
       _lastHapticIndex = nearest;
-      HapticFeedback.selectionClick();
+      Haptics.selectionClick();
     }
   }
 
@@ -233,7 +232,7 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
 
     _animateToTab(targetIndex, velocity: flingVel * 0.35);
     if (targetIndex != widget.currentIndex) {
-      HapticFeedback.lightImpact();
+      Haptics.lightImpact();
       widget.onSelectIndex(targetIndex);
     }
   }
@@ -249,11 +248,11 @@ class _LiquidGlassBottomNavState extends State<LiquidGlassBottomNav>
 
   void _handleTapSlot(int index) {
     if (index == widget.currentIndex) {
-      HapticFeedback.selectionClick();
+      Haptics.selectionClick();
       _animateToTab(index, pulseLens: true);
       return;
     }
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
     _animateToTab(index, pulseLens: true);
     widget.onSelectIndex(index);
   }

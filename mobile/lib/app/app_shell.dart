@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/platform/platform_utils.dart';
 import '../core/theme/songnest_theme.dart';
 import '../features/account/account_center_screen.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
@@ -494,7 +495,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   Future<void> _openCreateSheet(BuildContext context) async {
     final c = context.colors;
     final navCtrl = ref.read(navigationProvider.notifier);
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
 
     await showLiquidGlassModalSheet<void>(
       context: context,

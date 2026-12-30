@@ -1,8 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-
+import '../../core/platform/platform_utils.dart';
 import '../../core/theme/songnest_theme.dart';
 
 /// Cartoon-style squash-and-stretch interactive button/card wrapper.
@@ -85,7 +84,7 @@ class _BouncyTapState extends State<BouncyTap>
       onLongPress: widget.enabled ? widget.onLongPress : null,
       onTap: widget.enabled && widget.onTap != null
           ? () {
-              if (widget.haptic) HapticFeedback.selectionClick();
+              if (widget.haptic) Haptics.selectionClick();
               widget.onTap!();
             }
           : null,
