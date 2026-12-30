@@ -59,8 +59,6 @@ class SongnestAudioHandler extends BaseAudioHandler
   bool _lastPlaying = false;
 
   static Future<SongnestAudioHandler> init() async {
-    final session = await AudioSession.instance;
-    await session.configure(const AudioSessionConfiguration.music());
     final player = AudioPlayer();
     final handler = await AudioService.init(
       builder: () => SongnestAudioHandler._(player),
@@ -71,8 +69,12 @@ class SongnestAudioHandler extends BaseAudioHandler
         androidStopForegroundOnPause: false,
       ),
     );
-    // Pause when headphones disconnect (becoming noisy).
-    session.becomingNoisyEventStream.listen((_) => handler.pause());
+    // AudioSession config is best-effort — notification controls work without it.
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
+      session.becomingNoisyEventStream.listen((_) => handler.pause());
+    } catch (_) {}
     return handler;
   }
 
@@ -263,6 +265,8 @@ class SongnestAudioHandler extends BaseAudioHandler
           initialPosition: startAt,
         );
       }
+      // Defensive: some OEM ROMs auto-resume MediaSession playback on load.
+      await _player.pause();
     } on PlayerInterruptedException {
       // Rapid track switch interrupted loading; not an error.
     } catch (e) {
@@ -321,6 +325,7 @@ class SongnestAudioHandler extends BaseAudioHandler
 /// falling back to a silent test mock.
 class DirectJustAudioEngine implements AudioEngine {
   DirectJustAudioEngine() : _player = AudioPlayer() {
+    _initAudioSession();
     _subs.add(_player.playingStream.listen((playing) {
       _lastPlaying = playing;
       _playingCtrl.add(playing);
@@ -360,6 +365,14 @@ class DirectJustAudioEngine implements AudioEngine {
   Duration _lastPosition = Duration.zero;
   Duration _lastDuration = Duration.zero;
   bool _lastPlaying = false;
+
+  Future<void> _initAudioSession() async {
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
+      session.becomingNoisyEventStream.listen((_) => pause());
+    } catch (_) {}
+  }
 
   @override
   Stream<bool> get playingStream => _playingCtrl.stream;
@@ -440,6 +453,7 @@ class DirectJustAudioEngine implements AudioEngine {
           initialPosition: startAt,
         );
       }
+      await _player.pause();
     } on PlayerInterruptedException {
       // ignored
     } catch (e) {
