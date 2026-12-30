@@ -45,7 +45,8 @@ Future<void> main() async {
   } else {
     try {
       audioEngine = await SongnestAudioHandler.init();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('AudioService.init failed: $e');
       audioEngine = DirectJustAudioEngine();
     }
   }

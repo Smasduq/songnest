@@ -213,6 +213,10 @@ class PlayerController extends Notifier<PlayerState> {
 
     _subs.add(engine.playingStream.listen((playing) {
       if (_disposed) return;
+      if (playing && !state.playbackStarted) {
+        unawaited(engine.pause());
+        return;
+      }
       state = state.copyWith(
         playing: playing,
         buffering: playing ? false : state.buffering,
@@ -764,6 +768,7 @@ class PlayerController extends Notifier<PlayerState> {
     if (state.playing) {
       unawaited(_engine.pause());
     } else {
+      state = state.copyWith(playbackStarted: true);
       unawaited(_engine.play());
     }
   }
@@ -979,7 +984,7 @@ class PlayerController extends Notifier<PlayerState> {
     state = state.copyWith(
       index: idx,
       clearError: true,
-      playbackStarted: true,
+      playbackStarted: autoPlay ? true : state.playbackStarted,
       buffering: autoPlay && !track.id.startsWith('db-'),
     );
     ref.read(playbackTimeProvider.notifier).update(
