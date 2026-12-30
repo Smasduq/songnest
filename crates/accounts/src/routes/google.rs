@@ -140,13 +140,14 @@ pub async fn callback(
     State(state): State<AppState>,
     Json(body): Json<CallbackBody>,
 ) -> Result<Json<TokenPair>, AppError> {
-    let client_id = state
-        .config
-        .google_client_id
-        .clone()
-        .ok_or(AppError::Auth(AuthError::InvalidInput(
-            "google login is not configured",
-        )))?;
+    let client_id =
+        state
+            .config
+            .google_client_id
+            .clone()
+            .ok_or(AppError::Auth(AuthError::InvalidInput(
+                "google login is not configured",
+            )))?;
     let code = body.code.trim();
     if code.is_empty() || code.len() > 2048 {
         return Err(AppError::Auth(AuthError::InvalidInput(
