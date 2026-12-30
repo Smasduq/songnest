@@ -138,6 +138,7 @@ jobs:
         working-directory: mobile
         env:
           VERSION: ${{ needs.prepare-release.outputs.version }}
+          SONGNEST_GOOGLE_CLIENT_ID: ${{ secrets.SONGNEST_GOOGLE_CLIENT_ID }}
         run: |
           set -euo pipefail
           # Compute monotonic semver versionCode (0.5.0 -> 50000, strictly > v0.4.3's 4003).
@@ -150,15 +151,21 @@ jobs:
               maj, mn, pat = map(int, m.groups())
               print(maj * 1_000_000 + mn * 10_000 + pat * 100)
           ')
+          DART_DEFINES=()
+          if [ -n "${SONGNEST_GOOGLE_CLIENT_ID:-}" ]; then
+            DART_DEFINES+=(--dart-define="GOOGLE_SERVER_CLIENT_ID=$SONGNEST_GOOGLE_CLIENT_ID")
+          fi
           echo "Building Songnest $VERSION (versionCode base: $BUILD_NUM)"
           flutter build apk --release --split-per-abi \
             --target-platform android-arm,android-arm64 \
             --build-name="$VERSION" \
-            --build-number="$BUILD_NUM"
+            --build-number="$BUILD_NUM" \
+            "${DART_DEFINES[@]}"
           flutter build apk --release \
             --target-platform android-arm,android-arm64 \
             --build-name="$VERSION" \
-            --build-number="$BUILD_NUM"
+            --build-number="$BUILD_NUM" \
+            "${DART_DEFINES[@]}"
 
       - name: verify and upload Flutter APKs to GitHub release
         working-directory: mobile

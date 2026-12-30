@@ -113,24 +113,37 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
       }
       setState(() {
         _modalStatus = _ModalStatus.error;
-        _modalError = '$provider sign-in failed — try again.';
+        _modalError = e.message ?? '$provider sign-in failed — try again.';
       });
     } catch (e) {
       if (!mounted) return;
-      final msg = e is AccountsApiException
-          ? e.message
-          : '$provider sign-in failed — try again.';
       setState(() {
         _modalStatus = _ModalStatus.error;
-        _modalError = msg;
+        _modalError = e is AccountsApiException ? e.message : '$e';
       });
     }
   }
 
   /// Native Google Sign-In via the Android SDK — uses the Android OAuth
   /// client (package name + SHA-1), no redirect URI needed.
+  ///
+  /// The Web client ID is required by Google Play Services internally for
+  /// the token exchange, even though the app uses the Android client type.
+  /// Pass it at build time: `--dart-define=GOOGLE_SERVER_CLIENT_ID=...`
+  static const _googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+  );
+
   Future<TokenPair> _doGoogleNativeSignIn(AccountsApi api) async {
-    final googleSignIn = GoogleSignIn(scopes: ['email', 'openid', 'profile']);
+    if (_googleServerClientId.isEmpty) {
+      throw const AccountsApiException(
+        'Google sign-in is not configured — missing server client ID',
+      );
+    }
+    final googleSignIn = GoogleSignIn(
+      serverClientId: _googleServerClientId,
+      scopes: ['email', 'openid', 'profile'],
+    );
     final account = await googleSignIn.signIn();
     if (account == null) {
       // User cancelled the picker.
