@@ -383,6 +383,7 @@ class LocalMusicBackend implements MusicBackend {
         artist: song.artist,
         album: song.album,
         cover: song.coverUrl,
+        duration: song.duration,
       );
     } else {
       await _db.deleteLike(key);

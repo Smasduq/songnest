@@ -9,8 +9,11 @@ import 'package:share_plus/share_plus.dart';
 import '../../app/navigation_controller.dart';
 import '../../app/providers.dart';
 import '../../app/toast_controller.dart';
+import '../../core/auth/auth_provider.dart';
+import '../../core/sync/likes_sync_service.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/liquid_glass.dart';
+import '../auth/auth_screen.dart';
 import '../library/music_data_controller.dart';
 import '../playlists/playlists_controller.dart';
 import '../share/share_card_sheet.dart';
@@ -623,7 +626,12 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
           ],
         ),
 
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
+
+        // Cloud Sync Card
+        _CloudSyncCard(ref: ref),
+
+        const SizedBox(height: 14),
 
         // Portable Offline Backup & Fresh-Reinstall Seed Card
         Container(
@@ -866,6 +874,240 @@ class _AccountStatTile extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _CloudSyncCard extends StatelessWidget {
+  const _CloudSyncCard({required this.ref});
+
+  final WidgetRef ref;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final authState = ref.watch(authProvider);
+    final syncStatus = ref.watch(likesSyncProvider);
+    final isAuth = authState.value is AuthAuthenticated;
+    final authData =
+        isAuth ? authState.value as AuthAuthenticated : null;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: isAuth
+              ? c.primary.withValues(alpha: 0.38)
+              : c.border.withValues(alpha: 0.7),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: c.primary.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.cloud_sync_rounded,
+                  color: c.primary,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Cloud Sync',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: c.foreground,
+                      ),
+                    ),
+                    Text(
+                      isAuth
+                          ? authData!.email
+                          : 'Sign in to sync liked songs across devices',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: c.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (!isAuth) ...[
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => AuthScreen(
+                        onSuccess: () {
+                          Navigator.of(context).pop();
+                          ref.read(toastProvider.notifier).show('Signed in!');
+                        },
+                      ),
+                    ),
+                  );
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: c.primary,
+                  foregroundColor: c.primaryForeground,
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                icon: const Icon(Icons.login_rounded, size: 18),
+                label: const Text('Sign In / Create Account'),
+              ),
+            ),
+          ] else ...[
+            if (syncStatus.syncing)
+              Row(
+                children: [
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: c.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Syncing...',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: c.primary,
+                    ),
+                  ),
+                ],
+              )
+            else if (syncStatus.lastSyncAt != null)
+              Text(
+                'Last synced: ${_formatSyncTime(syncStatus.lastSyncAt!)}',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: c.mutedForeground,
+                ),
+              ),
+            if (syncStatus.lastError != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                syncStatus.lastError!,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: c.destructive,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: syncStatus.syncing
+                        ? null
+                        : () async {
+                            await ref
+                                .read(likesSyncProvider.notifier)
+                                .syncNow();
+                            final musicCtrl =
+                                ref.read(musicDataProvider.notifier);
+                            await musicCtrl.refreshLikes();
+                          },
+                    style: OutlinedButton.styleFrom(
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
+                    icon: const Icon(Icons.sync_rounded, size: 17),
+                    label: const Text('Sync Now'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          backgroundColor: c.card,
+                          title: Text(
+                            'Sign Out?',
+                            style: TextStyle(color: c.foreground),
+                          ),
+                          content: Text(
+                            'Your local data will be kept. Cloud sync will stop until you sign in again.',
+                            style: TextStyle(color: c.mutedForeground),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Cancel'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: c.destructive,
+                                foregroundColor: Colors.white,
+                              ),
+                              child: const Text('Sign Out'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed == true) {
+                        await ref.read(authProvider.notifier).signOut();
+                        await ref
+                            .read(prefsStoreProvider)
+                            .clearSyncLikesCursor();
+                        ref.read(toastProvider.notifier).show('Signed out');
+                      }
+                    },
+                    style: OutlinedButton.styleFrom(
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      side: BorderSide(
+                          color: c.destructive.withValues(alpha: 0.5)),
+                    ),
+                    icon: Icon(Icons.logout_rounded,
+                        size: 17, color: c.destructive),
+                    label: Text(
+                      'Sign Out',
+                      style: TextStyle(color: c.destructive),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static String _formatSyncTime(DateTime time) {
+    final diff = DateTime.now().difference(time);
+    if (diff.inMinutes < 1) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
   }
 }
 

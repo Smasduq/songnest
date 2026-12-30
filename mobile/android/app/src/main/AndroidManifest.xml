@@ -31,6 +31,18 @@
             </intent-filter>
         </activity>
 
+        <!-- OAuth callback activity for flutter_web_auth_2 (Google sign-in) -->
+        <activity
+            android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
+            android:exported="true">
+            <intent-filter android:label="flutter_web_auth_2">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="songnest" />
+            </intent-filter>
+        </activity>
+
         <!-- Background MediaSession audio service (lockscreen & notification controls) -->
         <service
             android:name="com.ryanheise.audioservice.AudioService"

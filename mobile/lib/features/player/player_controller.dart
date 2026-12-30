@@ -348,24 +348,23 @@ class PlayerController extends Notifier<PlayerState> {
           saved.positionSeconds,
           math.max(0.0, track.duration - 1.0),
         );
+        // Never auto-play on cold restore — just load the track at the saved
+        // position so the notification shows the last song without surprising
+        // the user with audio on app launch or phone restart.
         unawaited(_loadAt(
           state.queue.length + libIdx,
           startAt: Duration(milliseconds: (clampSec * 1000).round()),
+          autoPlay: false,
         ));
         return;
       }
     }
 
+    // Track not in library with a stream URL — try to show it in the UI
+    // without resolving/playing. Only resolve if the user manually taps play.
     final dz = saved.song.deezerId ?? dzOf(saved.song);
     if (dz == null) return;
     _restoreAttempted = true;
-    unawaited(
-      playDz(
-        dz,
-        hint: saved.song.copyWith(deezerId: dz, streamUrl: ''),
-        startAtSeconds: saved.positionSeconds,
-      ),
-    );
   }
 
   void playSong(Song song) {
@@ -934,12 +933,17 @@ class PlayerController extends Notifier<PlayerState> {
               trackId: track.id,
               positionSeconds: _engine.position.inMilliseconds / 1000.0,
               song: track,
+              wasPlaying: _engine.isPlaying,
             ),
           ),
     );
   }
 
-  Future<void> _loadAt(int idx, {Duration startAt = Duration.zero}) async {
+  Future<void> _loadAt(
+    int idx, {
+    Duration startAt = Duration.zero,
+    bool autoPlay = true,
+  }) async {
     ++_generation;
     final all = state.combined;
     if (idx < 0 || idx >= all.length) {
@@ -976,15 +980,19 @@ class PlayerController extends Notifier<PlayerState> {
       index: idx,
       clearError: true,
       playbackStarted: true,
-      buffering: !track.id.startsWith('db-'),
+      buffering: autoPlay && !track.id.startsWith('db-'),
     );
     ref.read(playbackTimeProvider.notifier).update(
           position: startAt,
           duration: Duration(seconds: track.duration),
         );
     persistPlaybackPosition(force: true);
-    unawaited(ref.read(playlistsProvider.notifier).recordPlayed(track));
-    await _engine.loadAndPlay(track, startAt: startAt);
+    if (autoPlay) {
+      unawaited(ref.read(playlistsProvider.notifier).recordPlayed(track));
+      await _engine.loadAndPlay(track, startAt: startAt);
+    } else {
+      await _engine.loadOnly(track, startAt: startAt);
+    }
     _pruneTransient();
   }
 

@@ -1,5 +1,5 @@
-import { memo } from 'react'
-import { Apple, ArrowDownToLine, Monitor, Smartphone } from 'lucide-react'
+import { memo, useCallback, useRef, useState } from 'react'
+import { Apple, ArrowDownToLine, ChevronDown, Monitor, Smartphone } from 'lucide-react'
 import {
   classifyAsset,
   formatBytes,
@@ -10,6 +10,7 @@ import {
   sortAssets,
   type Release,
 } from '../lib/releases.ts'
+import { useInView } from '../hooks/useInView.ts'
 
 interface Props {
   latest: Release | null
@@ -17,122 +18,198 @@ interface Props {
   error: string | null
 }
 
-const GROUP_ORDER = ['macos-arm64', 'macos-x64', 'macos', 'windows', 'linux', 'android', 'ios'] as const
+interface PlatformCard {
+  key: string
+  icon: typeof Monitor
+  title: string
+  subtitle: string
+  osKeys: string[]
+}
 
-const GROUP_META: Record<string, { icon: typeof Monitor; title: string; hint: string }> = {
-  'macos-arm64': { icon: Apple, title: 'macOS — Apple Silicon', hint: '.dmg arm64' },
-  'macos-x64': { icon: Apple, title: 'macOS — Intel', hint: '.dmg x64' },
-  macos: { icon: Apple, title: 'macOS', hint: '.dmg' },
-  windows: { icon: Monitor, title: 'Windows', hint: '.msi / .exe' },
-  linux: { icon: Monitor, title: 'Linux', hint: '.AppImage / .deb' },
-  android: { icon: Smartphone, title: 'Android', hint: '.apk thin client' },
-  ios: { icon: Smartphone, title: 'iOS (unsigned, best-effort)', hint: '.ipa sideload only' },
+const PLATFORMS: PlatformCard[] = [
+  { key: 'android', icon: Smartphone, title: 'Android', subtitle: 'Works on most phones', osKeys: ['android'] },
+  { key: 'windows', icon: Monitor, title: 'Windows', subtitle: '10 and newer', osKeys: ['windows'] },
+  { key: 'macos', icon: Apple, title: 'macOS', subtitle: 'Apple Silicon & Intel', osKeys: ['macos-arm64', 'macos-x64', 'macos'] },
+  { key: 'linux', icon: Monitor, title: 'Linux', subtitle: 'AppImage, .deb, or .rpm', osKeys: ['linux'] },
+]
+
+function friendlyName(filename: string, group: string): string {
+  if (group === 'android') {
+    if (filename.includes('arm64')) return 'Modern phones (arm64)'
+    if (filename.includes('armv7')) return 'Older phones (32-bit)'
+    if (filename.includes('universal')) return 'Universal (all phones)'
+    return filename
+  }
+  if (filename.endsWith('.dmg') && filename.includes('aarch64')) return 'Apple Silicon (.dmg)'
+  if (filename.endsWith('.dmg') && (filename.includes('x64') || filename.includes('x86'))) return 'Intel Mac (.dmg)'
+  if (filename.endsWith('.dmg')) return 'Mac (.dmg)'
+  if (filename.endsWith('.exe')) return 'Windows installer (.exe)'
+  if (filename.endsWith('.msi')) return 'Windows installer (.msi)'
+  if (filename.endsWith('.AppImage')) return 'AppImage (all distros)'
+  if (filename.endsWith('.deb')) return 'Debian / Ubuntu (.deb)'
+  if (filename.endsWith('.rpm')) return 'Fedora / RHEL (.rpm)'
+  return filename
+}
+
+function TiltPlatform({ children, className }: { children: React.ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const raf = useRef(0)
+
+  const onMove = useCallback((e: React.MouseEvent) => {
+    const el = ref.current
+    if (!el) return
+    cancelAnimationFrame(raf.current)
+    raf.current = requestAnimationFrame(() => {
+      const rect = el.getBoundingClientRect()
+      const x = (e.clientX - rect.left) / rect.width - 0.5
+      const y = (e.clientY - rect.top) / rect.height - 0.5
+      el.style.transform = `perspective(800px) rotateX(${-y * 8}deg) rotateY(${x * 8}deg) scale(1.02)`
+      el.style.transition = 'none'
+    })
+  }, [])
+
+  const onLeave = useCallback(() => {
+    cancelAnimationFrame(raf.current)
+    const el = ref.current
+    if (!el) return
+    el.style.transform = ''
+    el.style.transition = 'transform 0.6s cubic-bezier(0.16, 1, 0.3, 1)'
+  }, [])
+
+  return (
+    <div ref={ref} className={`surface glow-card overflow-hidden ${className ?? ''}`} onMouseMove={onMove} onMouseLeave={onLeave}>
+      {children}
+    </div>
+  )
 }
 
 function DownloadLatest({ latest, loading, error }: Props) {
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const { ref, visible } = useInView()
+
   return (
-    <section id="download" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-10" aria-labelledby="dl-heading">
-      <h2 id="dl-heading" className="text-2xl font-medium tracking-tight">
+    <section
+      ref={ref as React.RefObject<HTMLElement>}
+      id="download"
+      className="mx-auto max-w-5xl scroll-mt-20 px-4 py-20"
+      aria-labelledby="dl-heading"
+    >
+      <div className={`section-line mx-auto mb-16 w-full max-w-xs ${visible ? 'animate-line-grow' : 'scale-x-0'}`} />
+      <h2
+        id="dl-heading"
+        className={`text-center text-[28px] font-extrabold tracking-tight ${visible ? 'animate-slide-up' : 'opacity-0'}`}
+      >
         Download Songnest
       </h2>
-      <p className="mt-2 max-w-2xl text-[15px] text-[#aeaeae]">
-        Pick the bundle for your system. iOS builds are unsigned and only useful for local
-        sideloading/testing.
+      <p className={`mx-auto mt-3 max-w-md text-center text-[14px] text-[var(--muted-foreground)] ${visible ? 'animate-fade-up stagger-2' : 'opacity-0'}`}>
+        Pick your device. That&apos;s it.
       </p>
       {loading ? (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading downloads">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-36 animate-pulse rounded-[15px] bg-[#262626]" />
+        <div className="mt-12 grid gap-4 sm:grid-cols-2" aria-label="Loading downloads">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-28 animate-pulse rounded-[16px] bg-[var(--muted)]" />
           ))}
         </div>
       ) : error || !latest ? (
-        <div className="mt-6 rounded-[15px] border border-[#3a3a3a] bg-[#232323] p-5" role="alert">
-          <p className="text-[15px]">Couldn&apos;t load release files right now.</p>
-          <p className="mt-1 text-[13px] text-[#aeaeae]">
-            {error ?? 'No releases found yet.'} You can still get every version directly on GitHub.
+        <div className="surface-static mx-auto mt-12 max-w-lg p-6 text-center" role="alert">
+          <p className="text-[15px] font-bold">Couldn&apos;t load downloads right now.</p>
+          <p className="mt-1.5 text-[13px] text-[var(--muted-foreground)]">
+            {error ?? 'No releases found yet.'} Try GitHub directly:
           </p>
           <a
             href="https://github.com/Smasduq/songnest/releases"
             target="_blank"
             rel="noreferrer"
-            className="mt-3 inline-block rounded-full bg-[#fefefe] px-4 py-2 text-[13px] font-medium text-[#010002]"
+            className="pill-btn pill-btn-primary mt-4 px-6 py-2.5 text-[13px]"
           >
             Open GitHub releases
           </a>
         </div>
       ) : (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {GROUP_ORDER.map((group) => {
-            const assets = sortAssets(latest.assets).filter(
+        <div className="perspective-container mt-12 grid gap-4 sm:grid-cols-2">
+          {PLATFORMS.map((p, i) => {
+            const allAssets = sortAssets(latest.assets).filter(
               (a) =>
-                isDownloadableAsset(a.name) && !isUpdateBundle(a.name) && classifyAsset(a.name).os === group,
+                isDownloadableAsset(a.name) &&
+                !isUpdateBundle(a.name) &&
+                p.osKeys.includes(classifyAsset(a.name).os),
             )
-            if (assets.length === 0) return null
-            const meta = GROUP_META[group]
-            const Icon = meta.icon
-            // For Android, put the ABI-matched APK first and mark it, so a
-            // non-technical visitor can just tap the top button. The plain
-            // "universal" APK is 156 MB and some installers reject it.
+            if (allAssets.length === 0) return null
+
             const recommended =
-              group === 'android' ? pickAndroidAsset(latest.assets, detectAndroidAbi()) : null
-            const ordered = recommended
-              ? [recommended, ...assets.filter((a) => a.id !== recommended.id)]
-              : assets
+              p.key === 'android'
+                ? pickAndroidAsset(latest.assets, detectAndroidAbi())
+                : allAssets[0]
+
+            const isExpanded = expanded === p.key
+            const Icon = p.icon
+
             return (
-              <article
-                key={group}
-                className="min-w-0 rounded-[15px] border border-[#3a3a3a] bg-[#232323] p-5"
+              <TiltPlatform
+                key={p.key}
+                className={visible ? `animate-fade-up stagger-${Math.min(i + 1, 4)}` : 'opacity-0'}
               >
-                <div className="flex items-center gap-2">
-                  <Icon className="size-5" aria-hidden="true" />
-                  <h3 className="text-[15px] font-medium">{meta.title}</h3>
-                </div>
-                <p className="mt-1 text-[13px] text-[#6a6a6a]">
-                  {latest.tag_name} · {meta.hint}
-                </p>
-                {group === 'android' ? (
-                  <p className="mt-2 text-[13px] leading-relaxed text-[#aeaeae]">
-                    Tap the first one — it&apos;s matched to your phone. If it won&apos;t install,
-                    try another; phones with an older 32-bit chip need the <em>armv7</em> build.
-                  </p>
+                {recommended ? (
+                  <a
+                    href={recommended.browser_download_url}
+                    className="relative z-10 flex items-center gap-4 p-5 transition-colors hover:bg-[rgba(246,245,242,0.02)]"
+                  >
+                    <div className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--muted)] ring-1 ring-[var(--border)]">
+                      <Icon className="size-5 text-[var(--accent)]" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-[15px] font-bold">{p.title}</h3>
+                      <p className="text-[12px] text-[var(--muted-foreground)]">
+                        {p.subtitle} · {latest.tag_name}
+                        {recommended.size > 0 ? ` · ${formatBytes(recommended.size)}` : ''}
+                      </p>
+                    </div>
+                    <ArrowDownToLine className="size-4 shrink-0 text-[var(--muted-foreground)]" aria-hidden="true" />
+                  </a>
                 ) : null}
-                <ul className="mt-3 space-y-2">
-                  {ordered.map((a, i) => {
-                    const isRec = recommended?.id === a.id
-                    return (
-                      <li key={a.id}>
-                        <a
-                          href={a.browser_download_url}
-                          className={
-                            isRec
-                              ? 'flex min-w-0 items-center justify-between gap-2 rounded-[10px] bg-[#fefefe] px-3 py-2 text-[13px] font-medium text-[#010002] transition-opacity hover:opacity-90'
-                              : 'flex min-w-0 items-center justify-between gap-2 rounded-[10px] border border-[#3a3a3a] px-3 py-2 text-[13px] transition-opacity hover:opacity-80'
-                          }
-                        >
-                          <span className="min-w-0 truncate" title={a.name}>
-                            {isRec ? `Recommended — ${a.name}` : a.name}
-                          </span>
-                          <span
-                            className={
-                              isRec
-                                ? 'flex shrink-0 items-center gap-1 opacity-70'
-                                : 'flex shrink-0 items-center gap-1 text-[#aeaeae]'
-                            }
-                          >
-                            {a.size > 0 ? <span className="tabular-nums">{formatBytes(a.size)}</span> : null}
-                            <ArrowDownToLine className="size-4" aria-hidden="true" />
-                          </span>
-                        </a>
-                        {isRec && i === 0 && ordered.length > 1 ? (
-                          <p className="mt-1 text-[12px] text-[#6a6a6a]">
-                            Didn&apos;t work? The other file below is a fallback.
+
+                {allAssets.length > 1 ? (
+                  <>
+                    <button
+                      onClick={() => setExpanded(isExpanded ? null : p.key)}
+                      className="relative z-10 flex w-full items-center justify-center gap-1.5 border-t border-[var(--border)] px-4 py-2 text-[12px] font-medium text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
+                    >
+                      {isExpanded ? 'Hide' : 'More'} options
+                      <ChevronDown
+                        className={`size-3 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    {isExpanded ? (
+                      <div className="relative z-10 border-t border-[var(--border)] px-4 pb-4 pt-2 animate-fade-in">
+                        {p.key === 'android' ? (
+                          <p className="mb-2.5 text-[11px] leading-relaxed text-[var(--muted-foreground)]">
+                            The first option is matched to your phone. If it won&apos;t install, try another.
                           </p>
                         ) : null}
-                      </li>
-                    )
-                  })}
-                </ul>
-              </article>
+                        <ul className="space-y-1.5">
+                          {allAssets.map((a) => (
+                            <li key={a.id}>
+                              <a
+                                href={a.browser_download_url}
+                                className="flex min-w-0 items-center justify-between gap-2 rounded-[10px] bg-[var(--muted)] px-3.5 py-2.5 text-[12px] transition-colors hover:bg-[rgba(246,245,242,0.06)]"
+                              >
+                                <span className="min-w-0 truncate font-medium">
+                                  {friendlyName(a.name, p.key)}
+                                </span>
+                                <span className="flex shrink-0 items-center gap-1.5 text-[var(--muted-foreground)]">
+                                  {a.size > 0 ? <span className="tabular-nums">{formatBytes(a.size)}</span> : null}
+                                  <ArrowDownToLine className="size-3" aria-hidden="true" />
+                                </span>
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
+              </TiltPlatform>
             )
           })}
         </div>

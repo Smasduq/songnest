@@ -1,51 +1,96 @@
 import { memo } from 'react'
+import { useInView } from '../hooks/useInView.ts'
+import { useScrollProgress } from '../hooks/useScrollProgress.ts'
 
 const STEPS = [
   {
-    title: '1. Find the song',
-    body: 'Song info (title, artist, cover art) comes from a public catalog. Songnest never hosts music itself.',
+    num: '1',
+    title: 'Find the song',
+    body: 'Search by title or artist. Song info comes from a public catalog.',
   },
   {
-    title: '2. Match it to audio',
-    body: 'A plugin system figures out where to actually play or download each song, and caches the result.',
+    num: '2',
+    title: 'It finds the audio',
+    body: 'The app automatically finds a playable source for each song.',
   },
   {
-    title: '3. Save it locally',
-    body: 'Downloaded songs live as audio files on your device. The app talks to a small local server running in the background.',
+    num: '3',
+    title: 'Save it',
+    body: "Songs download to your device. They're yours to keep and play offline.",
   },
 ]
 
 function HowItWorks() {
+  const { ref, visible } = useInView()
+  const { ref: imgRef, progress } = useScrollProgress(0.3)
+  const imgY = (1 - progress) * 40
+  const imgScale = 0.92 + progress * 0.08
+  const imgRotateX = (1 - progress) * 6
+
   return (
     <section
+      ref={ref as React.RefObject<HTMLElement>}
       id="how-it-works"
-      className="mx-auto max-w-6xl scroll-mt-20 px-4 py-10"
+      className="mx-auto max-w-5xl scroll-mt-20 px-4 py-20"
       aria-labelledby="how-heading"
     >
-      <h2 id="how-heading" className="text-2xl font-medium tracking-tight">
+      <div className={`section-line mx-auto mb-16 w-full max-w-xs ${visible ? 'animate-line-grow' : 'scale-x-0'}`} />
+      <h2
+        id="how-heading"
+        className={`text-center text-[28px] font-extrabold tracking-tight ${visible ? 'animate-slide-up' : 'opacity-0'}`}
+      >
         How it works
       </h2>
-      <div className="mt-6 grid gap-4 md:grid-cols-3">
-        {STEPS.map((s) => (
-          <article key={s.title} className="rounded-[15px] border border-[#3a3a3a] bg-[#232323] p-5">
-            <h3 className="text-[17px] font-medium">{s.title}</h3>
-            <p className="mt-1 text-[13px] leading-relaxed text-[#aeaeae]">{s.body}</p>
+      <div className="perspective-container relative mt-12 grid gap-4 md:grid-cols-3">
+        {/* Connecting line behind the step cards */}
+        <div
+          className={`hidden md:block connect-line transition-all duration-[1.2s] ease-out ${
+            visible ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
+          }`}
+          style={{ transformOrigin: 'left', transitionDelay: '400ms' }}
+        />
+        {STEPS.map((s, i) => (
+          <article
+            key={s.num}
+            className={`surface relative overflow-hidden p-6 ${visible ? `animate-fade-up stagger-${i + 1}` : 'opacity-0'}`}
+          >
+            <div className="relative z-10">
+              <div className="glow-badge flex size-10 items-center justify-center rounded-full bg-[var(--muted)] ring-1 ring-[var(--border)] text-[15px] font-extrabold text-[var(--foreground)]">
+                {s.num}
+              </div>
+              <h3 className="mt-4 text-[15px] font-bold">{s.title}</h3>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--muted-foreground)]">{s.body}</p>
+            </div>
           </article>
         ))}
       </div>
-      <figure className="mt-6 overflow-hidden rounded-[15px] border border-[#3a3a3a]">
-        <img
-          src="/screenshot-library.png"
-          alt="Songnest desktop library view prototype"
-          loading="lazy"
-          className="h-auto w-full"
-          width={1920}
-          height={1080}
-        />
-        <figcaption className="bg-[#232323] px-4 py-2 text-[13px] text-[#6a6a6a]">
-          Current look — desktop library view.
-        </figcaption>
-      </figure>
+
+      {/* 3D parallax screenshot */}
+      <div
+        ref={imgRef as React.RefObject<HTMLDivElement>}
+        className="perspective-container mt-10"
+      >
+        <figure
+          className="overflow-hidden rounded-[16px] border border-[var(--border)] will-change-transform"
+          style={{
+            transform: `perspective(1000px) translateY(${imgY}px) scale(${imgScale}) rotateX(${imgRotateX}deg)`,
+            transition: 'none',
+            boxShadow: `0 ${20 + progress * 20}px ${40 + progress * 40}px rgba(0,0,0,${0.3 + progress * 0.3}), 0 0 ${progress * 60}px rgba(181,179,192,${progress * 0.04})`,
+          }}
+        >
+          <img
+            src="/screenshot-library.png"
+            alt="Songnest desktop library view"
+            loading="lazy"
+            className="h-auto w-full"
+            width={1920}
+            height={1080}
+          />
+          <figcaption className="bg-[var(--card)] px-4 py-2.5 text-[12px] text-[var(--muted-foreground)]">
+            Desktop library view — your songs in one place.
+          </figcaption>
+        </figure>
+      </div>
     </section>
   )
 }

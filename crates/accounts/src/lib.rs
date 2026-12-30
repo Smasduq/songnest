@@ -69,6 +69,10 @@ fn auth_router(state: &AppState) -> Router<AppState> {
         .route("/auth/google/start", get(routes::google::start))
         .route("/auth/google/callback", post(routes::google::callback))
         .route(
+            "/auth/google/native-token",
+            post(routes::google::native_token),
+        )
+        .route(
             "/auth/google/web-callback",
             get(routes::google::web_callback),
         )

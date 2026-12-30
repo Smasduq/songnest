@@ -1,43 +1,60 @@
 import { memo } from 'react'
+import { useInView } from '../hooks/useInView.ts'
 
 const FAQ = [
   {
-    q: 'Does this site play music?',
-    a: 'Nope. This site just tells you about Songnest and links the download. You listen inside the app after installing it.',
-  },
-  {
-    q: 'Which download do I need?',
-    a: 'Mac with M1 or newer → arm64. Older Mac → x64. Windows → .msi or .exe. Linux → .AppImage or .deb. Android → .apk.',
-  },
-  {
-    q: 'Is there an iOS build?',
-    a: 'Not really. There\'s an unsigned build for sideloading/testing only — it\'s not on the App Store.',
-  },
-  {
     q: 'Is Songnest free?',
-    a: 'Yes, 100% free and open source. Songnest doesn\'t host or distribute music — you\'re responsible for what you play.',
+    a: "Yes, 100% free and open source. No subscriptions, no ads, no hidden costs.",
+  },
+  {
+    q: 'Which download do I pick?',
+    a: 'Just tap the download button — the site detects your device automatically. For Android, the first option is matched to your phone.',
+  },
+  {
+    q: 'Does this site play music?',
+    a: 'No — this site is just for downloading the app. You listen to music inside Songnest after installing it.',
+  },
+  {
+    q: 'Is there an iPhone version?',
+    a: "Not yet — we're working on it. For now, Songnest works on Android, Windows, Mac, and Linux.",
   },
 ]
 
 function Faq() {
+  const { ref, visible } = useInView()
+
   return (
-    <section className="mx-auto max-w-6xl px-4 py-10" aria-labelledby="faq-heading">
-      <h2 id="faq-heading" className="text-2xl font-medium tracking-tight">
+    <section
+      ref={ref as React.RefObject<HTMLElement>}
+      id="faq"
+      className="mx-auto max-w-5xl scroll-mt-20 px-4 py-20"
+      aria-labelledby="faq-heading"
+    >
+      <div className={`section-line mx-auto mb-16 w-full max-w-xs ${visible ? 'animate-line-grow' : 'scale-x-0'}`} />
+      <h2
+        id="faq-heading"
+        className={`text-center text-[28px] font-extrabold tracking-tight ${visible ? 'animate-slide-up' : 'opacity-0'}`}
+      >
         Questions
       </h2>
-      <div className="mt-6 grid gap-4 md:grid-cols-2">
-        {FAQ.map((item) => (
-          <article key={item.q} className="rounded-[15px] border border-[#3a3a3a] bg-[#232323] p-5">
-            <h3 className="text-[15px] font-medium">{item.q}</h3>
-            <p className="mt-1 text-[13px] leading-relaxed text-[#aeaeae]">{item.a}</p>
+      <div className="perspective-container mx-auto mt-12 max-w-3xl grid gap-4 md:grid-cols-2">
+        {FAQ.map((item, i) => (
+          <article
+            key={item.q}
+            className={`surface relative overflow-hidden p-6 ${visible ? `animate-fade-up stagger-${i + 1}` : 'opacity-0'}`}
+          >
+            <div className="relative z-10">
+              <h3 className="text-[14px] font-bold">{item.q}</h3>
+              <p className="mt-2 text-[13px] leading-relaxed text-[var(--muted-foreground)]">{item.a}</p>
+            </div>
           </article>
         ))}
       </div>
-      <div className="mt-4 rounded-[15px] border border-[#3a3a3a] bg-[#232323] p-5 text-[13px] leading-relaxed text-[#aeaeae]">
-        <p className="font-medium text-[#fefefe]">Responsible use</p>
-        <p className="mt-1">
-          Songnest doesn't host or distribute any music — it's just a player. Use sources you're
-          actually allowed to use. Not affiliated with any streaming service.
+      <div className={`mx-auto mt-4 max-w-3xl surface-static p-6 ${visible ? 'animate-fade-up stagger-5' : 'opacity-0'}`}>
+        <p className="text-[14px] font-bold">Responsible use</p>
+        <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--muted-foreground)]">
+          Songnest doesn&apos;t host or distribute any music — it&apos;s a player. Use sources
+          you&apos;re allowed to use. Not affiliated with any streaming service.
         </p>
       </div>
     </section>

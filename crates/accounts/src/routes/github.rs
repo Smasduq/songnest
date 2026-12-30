@@ -110,7 +110,13 @@ pub async fn callback(
     State(state): State<AppState>,
     Json(body): Json<CallbackBody>,
 ) -> Result<Json<TokenPair>, AppError> {
-    let (client_id, client_secret) = github_credentials(&state)?;
+    let client_id = state
+        .config
+        .github_client_id
+        .clone()
+        .ok_or(AppError::Auth(AuthError::InvalidInput(
+            "github login is not configured",
+        )))?;
     let code = body.code.trim();
     if code.is_empty() || code.len() > 512 {
         return Err(AppError::Auth(AuthError::InvalidInput(
@@ -120,15 +126,19 @@ pub async fn callback(
     let redirect = validate_redirect(&body.redirect_uri)?;
 
     let http = reqwest::Client::new();
+    let mut token_body = serde_json::json!({
+        "client_id": client_id,
+        "code": code,
+        "redirect_uri": redirect,
+    });
+    // Add secret if available (desktop/web clients have it; mobile may not).
+    if let Some(secret) = &state.config.github_client_secret {
+        token_body["client_secret"] = serde_json::json!(secret);
+    }
     let token_res: GitHubTokenResponse = http
         .post("https://github.com/login/oauth/access_token")
         .header("Accept", "application/json")
-        .json(&serde_json::json!({
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "code": code,
-            "redirect_uri": redirect,
-        }))
+        .json(&token_body)
         .send()
         .await
         .map_err(|_| provider_unreachable())?

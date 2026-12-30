@@ -34,6 +34,7 @@ pub fn validate_redirect(uri: &str) -> Result<String, AppError> {
         || trimmed.starts_with("http://tauri.localhost")
         || trimmed.starts_with("https://")
         || trimmed.starts_with("tauri://")
+        || trimmed.starts_with("songnest://")
     {
         return Ok(trimmed.to_owned());
     }
