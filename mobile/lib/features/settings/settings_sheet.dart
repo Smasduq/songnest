@@ -129,6 +129,8 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
     final palette = ref.watch(themePaletteProvider);
     final selectedFont = ref.watch(fontFamilyProvider);
     final hideLyricsSync = ref.watch(hideLyricsSyncControlsProvider);
+    final lyricsSparkles = ref.watch(lyricsSparklesProvider);
+    final lyricsGlassBg = ref.watch(lyricsGlassBackgroundProvider);
     final profile = ref.watch(userProfileProvider);
     final appUpdate = ref.watch(appUpdateProvider);
     final dynamicAccent = ref.watch(dynamicArtworkAccentProvider);
@@ -681,12 +683,54 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.lyrics_rounded,
+                      size: 14,
+                      color: c.mutedForeground,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'LYRICS',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 2.2,
+                        color: c.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 _SettingsSwitchTile(
-                  icon: Icons.lyrics_rounded,
-                  label: 'Hide lyrics timing controls',
+                  icon: LucideIcons.sparkles,
+                  label: 'Sparkles on active lyrics',
                   subtitle:
-                      'Hide the ±100ms speed/sync bar for a clean lyrics screen',
+                      'Animated star sparkles around the current lyric line',
+                  value: lyricsSparkles,
+                  onChanged: (v) => ref
+                      .read(lyricsSparklesProvider.notifier)
+                      .setEnabled(v),
+                ),
+                const SizedBox(height: 8),
+                _SettingsSwitchTile(
+                  icon: LucideIcons.image,
+                  label: 'Glass artwork background',
+                  subtitle:
+                      'Blurred cover art behind lyrics with frosted glass overlay',
+                  value: lyricsGlassBg,
+                  onChanged: (v) => ref
+                      .read(lyricsGlassBackgroundProvider.notifier)
+                      .setEnabled(v),
+                ),
+                const SizedBox(height: 8),
+                _SettingsSwitchTile(
+                  icon: Icons.timer_outlined,
+                  label: 'Hide timing controls',
+                  subtitle:
+                      'Hide the ±100ms sync bar for a clean lyrics screen',
                   value: hideLyricsSync,
                   onChanged: (v) => ref
                       .read(hideLyricsSyncControlsProvider.notifier)

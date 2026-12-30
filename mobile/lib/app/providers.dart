@@ -150,6 +150,36 @@ final hideLyricsSyncControlsProvider =
   HideLyricsSyncControlsController.new,
 );
 
+class LyricsSparklesController extends Notifier<bool> {
+  @override
+  bool build() => ref.watch(prefsStoreProvider).getLyricsSparkles();
+
+  Future<void> setEnabled(bool enabled) async {
+    state = enabled;
+    await ref.read(prefsStoreProvider).setLyricsSparkles(enabled);
+  }
+}
+
+final lyricsSparklesProvider =
+    NotifierProvider<LyricsSparklesController, bool>(
+  LyricsSparklesController.new,
+);
+
+class LyricsGlassBackgroundController extends Notifier<bool> {
+  @override
+  bool build() => ref.watch(prefsStoreProvider).getLyricsGlassBackground();
+
+  Future<void> setEnabled(bool enabled) async {
+    state = enabled;
+    await ref.read(prefsStoreProvider).setLyricsGlassBackground(enabled);
+  }
+}
+
+final lyricsGlassBackgroundProvider =
+    NotifierProvider<LyricsGlassBackgroundController, bool>(
+  LyricsGlassBackgroundController.new,
+);
+
 class OnboardingCompletedController extends Notifier<bool> {
   @override
   bool build() => ref.watch(prefsStoreProvider).getOnboardingCompleted();

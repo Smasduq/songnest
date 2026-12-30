@@ -11,6 +11,7 @@ import '../../core/api/music_backend.dart';
 import '../../core/artwork/artwork_color_extractor.dart';
 import '../../core/models/music_models.dart';
 import '../../core/theme/songnest_theme.dart';
+import '../../shared/widgets/sparkles_text.dart';
 import '../player/player_controller.dart';
 
 /// Computes a rich, vibrant Spotify-style solid Lyrics surface color from
@@ -296,6 +297,9 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel>
   Widget build(BuildContext context) {
     final c = context.colors;
     final hideSyncBar = ref.watch(hideLyricsSyncControlsProvider);
+    final sparklesEnabled = ref.watch(lyricsSparklesProvider);
+    final artPalette =
+        ref.watch(activeArtworkPaletteProvider) ?? ArtworkPalette.fallback;
     final onColor = widget.onColoredSurface;
     final primaryInk = onColor ? Colors.white : c.foreground;
     final secondaryInk = onColor
@@ -584,7 +588,21 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel>
                         letterSpacing: widget.large ? -0.55 : -0.35,
                         color: lineColor,
                       ),
-                      child: Text(displayText),
+                      child: isActive && sparklesEnabled
+                          ? SparklesText(
+                              text: displayText,
+                              sparklesCount: widget.large ? 10 : 6,
+                              colors: artPalette,
+                              style: TextStyle(
+                                fontSize: widget.large ? 26.5 : 19.5,
+                                height: 1.32,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing:
+                                    widget.large ? -0.55 : -0.35,
+                                color: lineColor,
+                              ),
+                            )
+                          : Text(displayText),
                     ),
                   ),
                 ),
