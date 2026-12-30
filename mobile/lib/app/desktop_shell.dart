@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:flutter/material.dart' hide RepeatMode;
+import 'package:flutter/material.dart' hide RepeatMode, SearchController;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/models/music_models.dart';
 import '../core/theme/songnest_theme.dart';
+import '../shared/widgets/liquid_glass.dart';
 import '../features/discovery/album_detail_screen.dart';
 import '../features/discovery/artist_detail_screen.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
@@ -32,7 +33,7 @@ import 'navigation_controller.dart';
 import 'providers.dart';
 import 'toast_host.dart';
 
-const _sidebarWidth = 220.0;
+const _sidebarWidth = 64.0;
 const _playerBarHeight = 96.0;
 const _nowPlayingWidth = 300.0;
 
@@ -420,21 +421,23 @@ class _DesktopSidebar extends ConsumerWidget {
   final VoidCallback onOpenSettings;
 
   static const _primaryNav = [
-    (page: AppPage.home, label: 'Home', icon: Icons.home_filled),
-    (page: AppPage.search, label: 'Search', icon: Icons.search_rounded),
-    (page: AppPage.liked, label: 'Liked Songs', icon: Icons.favorite),
-    (page: AppPage.library, label: 'Library', icon: Icons.library_music),
+    (page: AppPage.home, label: 'Home', icon: Icons.home_rounded, activeIcon: Icons.home_filled),
+    (page: AppPage.search, label: 'Search', icon: Icons.search_rounded, activeIcon: Icons.search_rounded),
+    (page: AppPage.liked, label: 'Liked Songs', icon: Icons.favorite_border_rounded, activeIcon: Icons.favorite),
+    (page: AppPage.library, label: 'Library', icon: Icons.library_music_outlined, activeIcon: Icons.library_music),
   ];
 
   static const _secondaryNav = [
-    (page: AppPage.account, label: 'Account', icon: Icons.person_rounded),
-    (page: AppPage.diagnostics, label: 'Diagnostics', icon: LucideIcons.activity),
-    (page: AppPage.guide, label: 'Guide', icon: Icons.menu_book_rounded),
+    (page: AppPage.account, label: 'Account', icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded),
+    (page: AppPage.diagnostics, label: 'Diagnostics', icon: LucideIcons.activity, activeIcon: LucideIcons.activity),
+    (page: AppPage.guide, label: 'Guide', icon: Icons.menu_book_outlined, activeIcon: Icons.menu_book_rounded),
   ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
+    final isGlass = context.isLiquidGlass;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
       width: _sidebarWidth,
@@ -443,62 +446,63 @@ class _DesktopSidebar extends ConsumerWidget {
         children: [
           const SizedBox(height: 20),
 
-          // Brand
+          // Brand logo
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            child: Row(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Image.asset(
+              'assets/images/songnest_logo.png',
+              width: 32,
+              height: 32,
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          // Primary navigation capsule
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: _SidebarCapsule(
+              isGlass: isGlass,
+              isDark: isDark,
               children: [
-                Icon(Icons.music_note_rounded, size: 24, color: c.primary),
-                const SizedBox(width: 10),
-                Text(
-                  'Songnest',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
-                    color: c.foreground,
+                for (final item in _primaryNav)
+                  _SidebarNavItem(
+                    icon: item.icon,
+                    activeIcon: item.activeIcon,
+                    label: item.label,
+                    active: currentPage == item.page,
+                    onTap: () => onNavigate(item.page),
                   ),
-                ),
               ],
             ),
           ),
 
-          const SizedBox(height: 8),
-
-          // Primary navigation
-          for (final item in _primaryNav)
-            _SidebarNavItem(
-              icon: item.icon,
-              label: item.label,
-              active: currentPage == item.page,
-              onTap: () => onNavigate(item.page),
-            ),
-
           const Spacer(),
 
-          // Secondary navigation
+          // Secondary navigation capsule
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Divider(
-              height: 1,
-              color: c.border.withValues(alpha: 0.3),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: _SidebarCapsule(
+              isGlass: isGlass,
+              isDark: isDark,
+              children: [
+                for (final item in _secondaryNav)
+                  _SidebarNavItem(
+                    icon: item.icon,
+                    activeIcon: item.activeIcon,
+                    label: item.label,
+                    active: currentPage == item.page,
+                    onTap: () => onNavigate(item.page),
+                  ),
+                _SidebarNavItem(
+                  icon: Icons.settings_outlined,
+                  activeIcon: Icons.settings_rounded,
+                  label: 'Settings',
+                  active: false,
+                  onTap: onOpenSettings,
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 8),
-
-          for (final item in _secondaryNav)
-            _SidebarNavItem(
-              icon: item.icon,
-              label: item.label,
-              active: currentPage == item.page,
-              onTap: () => onNavigate(item.page),
-            ),
-
-          _SidebarNavItem(
-            icon: Icons.settings_rounded,
-            label: 'Settings',
-            active: false,
-            onTap: onOpenSettings,
           ),
 
           const SizedBox(height: 16),
@@ -508,15 +512,68 @@ class _DesktopSidebar extends ConsumerWidget {
   }
 }
 
+class _SidebarCapsule extends StatelessWidget {
+  const _SidebarCapsule({
+    required this.isGlass,
+    required this.isDark,
+    required this.children,
+  });
+
+  final bool isGlass;
+  final bool isDark;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: children,
+      ),
+    );
+
+    if (isGlass) {
+      return LiquidGlassSurface(
+        borderRadius: BorderRadius.circular(22),
+        tintColor: isDark
+            ? const Color(0xFF14151B)
+            : const Color(0xFFF7F7FA),
+        tintOpacity: isDark ? 0.22 : 0.36,
+        chromatic: 0.55,
+        specular: 1.0,
+        useBackdropShader: true,
+        showShadow: true,
+        child: content,
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: c.card.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: c.border.withValues(alpha: 0.2),
+        ),
+      ),
+      child: content,
+    );
+  }
+}
+
 class _SidebarNavItem extends StatefulWidget {
   const _SidebarNavItem({
     required this.icon,
+    required this.activeIcon,
     required this.label,
     required this.active,
     required this.onTap,
   });
 
   final IconData icon;
+  final IconData activeIcon;
   final String label;
   final bool active;
   final VoidCallback onTap;
@@ -527,49 +584,111 @@ class _SidebarNavItem extends StatefulWidget {
 
 class _SidebarNavItemState extends State<_SidebarNavItem> {
   bool _hovered = false;
+  OverlayEntry? _labelOverlay;
+  final _iconKey = GlobalKey();
+
+  void _showLabel() {
+    _removeLabel();
+    final renderBox =
+        _iconKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
+    final offset = renderBox.localToGlobal(Offset.zero);
+    final size = renderBox.size;
+    final c = context.colors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    _labelOverlay = OverlayEntry(
+      builder: (_) => Positioned(
+        left: offset.dx + size.width + 8,
+        top: offset.dy + (size.height - 28) / 2,
+        child: IgnorePointer(
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF1E1F25)
+                    : const Color(0xFFF5F5F8),
+                borderRadius: BorderRadius.circular(8),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 8,
+                    offset: const Offset(2, 2),
+                  ),
+                ],
+              ),
+              child: Text(
+                widget.label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: c.foreground,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Overlay.of(context).insert(_labelOverlay!);
+  }
+
+  void _removeLabel() {
+    _labelOverlay?.remove();
+    _labelOverlay = null;
+  }
+
+  @override
+  void dispose() {
+    _removeLabel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onEnter: (_) {
+        setState(() => _hovered = true);
+        _showLabel();
+      },
+      onExit: (_) {
+        setState(() => _hovered = false);
+        _removeLabel();
+      },
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
+          key: _iconKey,
           duration: const Duration(milliseconds: 120),
-          margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: widget.active
-                ? c.primary.withValues(alpha: 0.12)
+                ? (isDark
+                    ? c.primary.withValues(alpha: 0.18)
+                    : c.primary.withValues(alpha: 0.12))
                 : _hovered
                     ? c.foreground.withValues(alpha: 0.06)
                     : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
+            border: widget.active
+                ? Border.all(
+                    color: c.primary.withValues(alpha: isDark ? 0.4 : 0.3),
+                    width: 1,
+                  )
+                : null,
           ),
-          child: Row(
-            children: [
-              Icon(
-                widget.icon,
-                size: 20,
-                color: widget.active ? c.primary : c.mutedForeground,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: widget.active ? FontWeight.w700 : FontWeight.w500,
-                    color: widget.active ? c.foreground : c.mutedForeground,
-                  ),
-                ),
-              ),
-            ],
+          child: Center(
+            child: Icon(
+              widget.active ? widget.activeIcon : widget.icon,
+              size: 22,
+              color: widget.active ? c.primary : c.mutedForeground,
+            ),
           ),
         ),
       ),
@@ -651,66 +770,129 @@ class _DesktopHeader extends ConsumerWidget {
           const Spacer(),
 
           // Search field (always visible in header)
-          SizedBox(
-            width: 280,
+          Flexible(
+            child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: SizedBox(
             height: 36,
-            child: TextField(
-              controller: searchCtrl,
-              focusNode: searchFocus,
-              textInputAction: TextInputAction.search,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: c.foreground,
-              ),
-              cursorColor: c.primary,
-              decoration: InputDecoration(
-                hintText: 'Search songs, artists, albums...',
-                hintStyle: TextStyle(
-                  fontWeight: FontWeight.w500,
-                  color: c.mutedForeground.withValues(alpha: 0.7),
-                  fontSize: 13,
-                ),
-                prefixIcon: Icon(Icons.search_rounded,
-                    size: 18, color: c.mutedForeground),
-                suffixIcon: searchState.query.isNotEmpty
-                    ? IconButton(
-                        onPressed: () {
-                          searchCtrl.clear();
-                          searchNotifier.clear();
-                        },
-                        icon: Icon(Icons.close_rounded,
-                            size: 16, color: c.mutedForeground),
-                      )
-                    : null,
-                filled: true,
-                fillColor: c.muted.withValues(alpha: 0.5),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: c.primary, width: 1.5),
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                isDense: true,
-              ),
-              onChanged: searchNotifier.setQuery,
-              onSubmitted: (_) {
-                searchFocus.unfocus();
-                searchNotifier.runSearch();
-                navCtrl.go(AppPage.search);
-              },
+            child: _GlassSearchField(
+              searchCtrl: searchCtrl,
+              searchFocus: searchFocus,
+              searchState: searchState,
+              searchNotifier: searchNotifier,
+              navCtrl: navCtrl,
             ),
+          ),
+          ),
           ),
         ],
       ),
     );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Glass-aware search field
+// ---------------------------------------------------------------------------
+
+class _GlassSearchField extends StatelessWidget {
+  const _GlassSearchField({
+    required this.searchCtrl,
+    required this.searchFocus,
+    required this.searchState,
+    required this.searchNotifier,
+    required this.navCtrl,
+  });
+
+  final TextEditingController searchCtrl;
+  final FocusNode searchFocus;
+  final SearchState searchState;
+  final SearchController searchNotifier;
+  final NavigationController navCtrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final isGlass = context.isLiquidGlass;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final field = TextField(
+      controller: searchCtrl,
+      focusNode: searchFocus,
+      textInputAction: TextInputAction.search,
+      style: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w500,
+        color: c.foreground,
+      ),
+      cursorColor: c.primary,
+      decoration: InputDecoration(
+        hintText: 'Search songs, artists, albums...',
+        hintStyle: TextStyle(
+          fontWeight: FontWeight.w500,
+          color: c.mutedForeground.withValues(alpha: 0.7),
+          fontSize: 13,
+        ),
+        prefixIcon: Icon(Icons.search_rounded,
+            size: 18, color: c.mutedForeground),
+        suffixIcon: searchState.query.isNotEmpty
+            ? IconButton(
+                onPressed: () {
+                  searchCtrl.clear();
+                  searchNotifier.clear();
+                },
+                icon: Icon(Icons.close_rounded,
+                    size: 16, color: c.mutedForeground),
+              )
+            : null,
+        filled: !isGlass,
+        fillColor: isGlass ? Colors.transparent : c.muted.withValues(alpha: 0.5),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: isGlass
+              ? BorderSide.none
+              : BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: isGlass
+              ? BorderSide.none
+              : BorderSide(color: c.primary, width: 1.5),
+        ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+        isDense: true,
+      ),
+      onChanged: searchNotifier.setQuery,
+      onSubmitted: (_) {
+        searchFocus.unfocus();
+        searchNotifier.runSearch();
+        navCtrl.go(AppPage.search);
+      },
+    );
+
+    if (isGlass) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: LiquidGlassSurface(
+          borderRadius: BorderRadius.circular(18),
+          tintColor: isDark
+              ? const Color(0xFF14151B)
+              : const Color(0xFFF7F7FA),
+          tintOpacity: isDark ? 0.18 : 0.30,
+          chromatic: 0.4,
+          specular: 0.8,
+          useBackdropShader: true,
+          showShadow: false,
+          child: field,
+        ),
+      );
+    }
+
+    return field;
   }
 }
 
@@ -735,6 +917,178 @@ class _DesktopPlayerBar extends ConsumerWidget {
     final posRatio = time.durationSeconds > 0
         ? (time.positionSeconds / time.durationSeconds).clamp(0.0, 1.0)
         : 0.0;
+
+    final isGlass = context.isLiquidGlass;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final barContent = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          // Left: track info
+          SongArtwork(
+            url: track.coverUrl,
+            width: 56,
+            height: 56,
+            borderRadius: 10,
+          ),
+          const SizedBox(width: 14),
+          SizedBox(
+            width: 200,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MarqueeText(
+                  text: track.title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: c.foreground,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  track.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: c.mutedForeground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Center: controls + seek
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _PlayerIconBtn(
+                      icon: Icons.shuffle_rounded,
+                      size: 16,
+                      active: player.shuffle,
+                      onPressed: playerCtrl.toggleShuffle,
+                      tooltip: 'Shuffle',
+                    ),
+                    const SizedBox(width: 12),
+                    _PlayerIconBtn(
+                      icon: Icons.skip_previous_rounded,
+                      size: 22,
+                      onPressed: playerCtrl.prev,
+                      tooltip: 'Previous',
+                    ),
+                    const SizedBox(width: 6),
+                    _PlayPauseBtn(
+                      playing: player.playing,
+                      buffering: player.buffering,
+                      onPressed: playerCtrl.toggle,
+                    ),
+                    const SizedBox(width: 6),
+                    _PlayerIconBtn(
+                      icon: Icons.skip_next_rounded,
+                      size: 22,
+                      onPressed: () => playerCtrl.next(manual: true),
+                      tooltip: 'Next',
+                    ),
+                    const SizedBox(width: 12),
+                    _PlayerIconBtn(
+                      icon: switch (player.repeat) {
+                        RepeatMode.off => Icons.repeat_rounded,
+                        RepeatMode.all => Icons.repeat_rounded,
+                        RepeatMode.one => Icons.repeat_one_rounded,
+                      },
+                      size: 16,
+                      active: player.repeat != RepeatMode.off,
+                      onPressed: playerCtrl.cycleRepeat,
+                      tooltip: 'Repeat',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Row(
+                    children: [
+                      Text(
+                        _formatDuration(time.position),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: c.mutedForeground,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SongnestSeekBar(
+                          value: posRatio,
+                          durationSeconds: time.durationSeconds,
+                          onSeek: (ratio) {
+                            playerCtrl.seekToRatio(ratio);
+                          },
+                          barHeight: 3,
+                          showTimePill: false,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _formatDuration(time.duration),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: c.mutedForeground,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Right: lyrics + volume
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _PlayerIconBtn(
+                icon: LucideIcons.micVocal,
+                size: 16,
+                onPressed: onOpenLyrics,
+                tooltip: 'Lyrics',
+              ),
+              const SizedBox(width: 8),
+              _VolumeControl(),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (isGlass) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+        child: SizedBox(
+          height: _playerBarHeight - 14,
+          child: LiquidGlassSurface(
+            borderRadius: BorderRadius.circular(28),
+            tintColor: isDark
+                ? const Color(0xFF14151B)
+                : const Color(0xFFF7F7FA),
+            tintOpacity: isDark ? 0.24 : 0.38,
+            chromatic: 0.65,
+            specular: 1.15,
+            useBackdropShader: true,
+            showShadow: true,
+            child: barContent,
+          ),
+        ),
+      );
+    }
 
     return SizedBox(
       height: _playerBarHeight,
@@ -769,14 +1123,12 @@ class _DesktopPlayerBar extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    // Extra blur overlay
                     Container(color: c.background.withValues(alpha: 0.55)),
                   ],
                 ),
               ),
             ),
 
-          // Top border
           Positioned(
             top: 0,
             left: 0,
@@ -785,156 +1137,7 @@ class _DesktopPlayerBar extends ConsumerWidget {
             child: Container(color: c.border.withValues(alpha: 0.3)),
           ),
 
-          // Content
-          Positioned.fill(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  // Left: track info
-                  SongArtwork(
-                    url: track.coverUrl,
-                    width: 56,
-                    height: 56,
-                    borderRadius: 10,
-                  ),
-                  const SizedBox(width: 14),
-                  SizedBox(
-                    width: 200,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        MarqueeText(
-                          text: track.title,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: c.foreground,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          track.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: c.mutedForeground,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Center: controls + seek
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _PlayerIconBtn(
-                              icon: Icons.shuffle_rounded,
-                              size: 16,
-                              active: player.shuffle,
-                              onPressed: playerCtrl.toggleShuffle,
-                              tooltip: 'Shuffle',
-                            ),
-                            const SizedBox(width: 12),
-                            _PlayerIconBtn(
-                              icon: Icons.skip_previous_rounded,
-                              size: 22,
-                              onPressed: playerCtrl.prev,
-                              tooltip: 'Previous',
-                            ),
-                            const SizedBox(width: 6),
-                            _PlayPauseBtn(
-                              playing: player.playing,
-                              buffering: player.buffering,
-                              onPressed: playerCtrl.toggle,
-                            ),
-                            const SizedBox(width: 6),
-                            _PlayerIconBtn(
-                              icon: Icons.skip_next_rounded,
-                              size: 22,
-                              onPressed: () => playerCtrl.next(manual: true),
-                              tooltip: 'Next',
-                            ),
-                            const SizedBox(width: 12),
-                            _PlayerIconBtn(
-                              icon: switch (player.repeat) {
-                                RepeatMode.off => Icons.repeat_rounded,
-                                RepeatMode.all => Icons.repeat_rounded,
-                                RepeatMode.one => Icons.repeat_one_rounded,
-                              },
-                              size: 16,
-                              active: player.repeat != RepeatMode.off,
-                              onPressed: playerCtrl.cycleRepeat,
-                              tooltip: 'Repeat',
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 480),
-                          child: Row(
-                            children: [
-                              Text(
-                                _formatDuration(time.position),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: c.mutedForeground,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: SongnestSeekBar(
-                                  value: posRatio,
-                                  durationSeconds: time.durationSeconds,
-                                  onSeek: (ratio) {
-                                    playerCtrl.seekToRatio(ratio);
-                                  },
-                                  barHeight: 3,
-                                  showTimePill: false,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                _formatDuration(time.duration),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: c.mutedForeground,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Right: lyrics + volume
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _PlayerIconBtn(
-                        icon: LucideIcons.micVocal,
-                        size: 16,
-                        onPressed: onOpenLyrics,
-                        tooltip: 'Lyrics',
-                      ),
-                      const SizedBox(width: 8),
-                      _VolumeControl(),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
+          Positioned.fill(child: barContent),
         ],
       ),
     );
