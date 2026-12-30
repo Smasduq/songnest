@@ -3,20 +3,52 @@
 Songnest is a cross-platform music library and player built in Rust.
 Releases are cut from tags like `v0.2.0`.
 
-## v0.4.4 — 2026-12-24
+## v0.7.1 — 2026-12-30
 
-Major Android update with Bento Deck home screen widgets, wavy progress bars, Nothing-style pixel fonts, true black AMOLED theme, unlimited Spotify playlist import, and live playlist download progress.
+Fixes ARMv7 background player notification controls and auto-play on app launch.
 
-### Features & Improvements
+### Bug Fixes
 
-- **Android Widgets (`mobile/`):** Redesign the 4×2 home screen widget into **Bento Deck** with an art-tinted deck card, faded Up Next queue covers, elapsed/total timestamps, and a 2×2 tactile control grid.
-- **Android Widgets (`mobile/`):** Add **Wavy**, **Nothing Dots**, and **Classic Pill** progress bar styles, plus **Nothing Dots** (`DotGothic16`), **Retro Pixel** (`Silkscreen`), **Tech Mono**, and **Modern Sans** widget fonts configurable in Widget Studio and Settings.
-- **Android Theme (`mobile/`):** Add a **True Black AMOLED** theme mode (`#000000` background) in **Settings → THEMES**.
-- **Spotify Import (`mobile/`):** Remove the 100-track Spotify embed limit by paginating `fetchPlaylist` via Spotify Pathfinder for playlists with 100+ tracks.
-- **Playlist Downloads (`mobile/`):** Fix playlist-wide "Download all" progress tracking and add a live **Downloading playlist · X / Y tracks** progress card inside `PlaylistDetailScreen`.
-- **Desktop CI (`.github/workflows/publish-alpha.yml`, `web/`):** Bundle `bin/*` resources for Windows NSIS and fix `CARGO_BUILD_TARGET` / `--target` sidecar handling.
+- **ARMv7 notification controls**: Fixed background player controls (pause, next, prev) not working on ARMv7 devices — `AudioSession` init was blocking `AudioService.init()` on devices with older audio HAL, preventing the media notification from being created. by @Smasduq
+- **Auto-play on app launch**: Fixed some devices auto-playing a song when the app opens — added defensive pause after cold-restore track load and a controller-level guard that blocks system-initiated playback before the user interacts. by @Smasduq
 
-**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.4.3...v0.4.4
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.7.0...v0.7.1
+
+
+## v0.7.0 — 2026-12-30
+
+Mobile OAuth login (Google & GitHub), lyrics sparkles and glass artwork backgrounds, 3D landing page redesign, and CI improvements.
+
+### Features
+
+- **Android (`mobile/`):** Add Google and GitHub OAuth login with native Google Sign-In SDK. by @Smasduq
+- **Android (`mobile/`):** Add animated sparkle effects on active lyrics and frosted glass artwork backgrounds for both inline and fullscreen lyrics views, with user-configurable toggles in Settings. by @Smasduq
+- **Website (`site/`):** 3D cinematic redesign with particles, bloom, and glow effects. by @Smasduq
+
+### Fixes
+
+- **Android (`mobile/`):** Sync song duration and cover art across devices, fix auto-play on restore. by @Smasduq
+- **Android (`mobile/`):** Pass Google Web client ID as `serverClientId` and wire through CI. by @Smasduq
+- **CI:** Run Android APK upload after desktop to prevent Tauri release race. by @Smasduq
+- **CI:** Attribute release notes with GitHub usernames. by @Smasduq
+
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.7.0-preview.1...v0.7.0
+
+
+## v0.7.0-preview.1 — 2026-12-27
+
+Preview release adding mobile authentication and cloud likes sync.
+
+### Features
+
+- **Android (`mobile/`):** Add authentication flow and cloud likes sync. by @Smasduq
+
+### Fixes
+
+- Fix changelog links and skill template to point to `Smasduq/songnest`. by @Smasduq
+- Stop accounts workflow from firing on unrelated pushes. by @Smasduq
+
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.5.4...v0.7.0-preview.1
 
 
 ## v0.6.3 — 2026-12-24
@@ -67,6 +99,60 @@ Adds Spotify playlist import across the Rust backend, Web/Desktop UI, and Flutte
 - **Android (`mobile/`):** Add on-device `SpotifyImporter` and `Import Spotify` bottom sheet on the Home screen, plus explicit `android:allowBackup="true"` to help preserve app data across updates.
 
 **Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.5.1...v0.6.0
+
+
+## v0.5.4 — 2026-12-27
+
+Polishes Liquid Glass UI with palette-reactive borders, optical refraction tuning, Follow Artists, and all-glass modal sheets.
+
+### Features
+
+- **Android (`mobile/`):** Add Follow Artists, circular Artist profiles, and Artists filter in Library. by @Adams-404
+- **Android (`mobile/`):** Upgrade all modal bottom sheets to optical Liquid Glass. by @Adams-404
+- **Android (`mobile/`):** Make Liquid Glass borders and active nav platter palette-reactive and polish Now Playing. by @Adams-404
+- **Android (`mobile/`):** Boost Liquid Glass refraction index, add zero-lag droplet tracking and Settings slider. by @Adams-404
+
+### Fixes
+
+- **Android (`mobile/`):** Pack Library Bento Grid side-by-side with rectangles and squares instead of stacked banners. by @Adams-404
+
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.5.3...v0.5.4
+
+
+## v0.5.3 — 2026-12-27
+
+Introduces Liquid Glass UI engine, sliding bottom navigation, Downloads hub with A-Z jump, and Library Bento Grid.
+
+### Features
+
+- **Android (`mobile/`):** Add GPU optical Liquid Glass shader and surface engine. by @Adams-404
+- **Android (`mobile/`):** Add iOS 26 sliding Liquid Glass bottom navigation bar. by @Adams-404
+- **Android (`mobile/`):** Apply Liquid Glass surfaces to MiniPlayer, headers, and action pills. by @Adams-404
+- **Android (`mobile/`):** Add Liquid Glass config, theme tokens, and Settings controls. by @Adams-404
+- **Android (`mobile/`):** Add song-count-driven LibraryBentoGrid layout. by @Adams-404
+- **Android (`mobile/`):** Organize Downloaded Songs hub with search, A-Z jump, artist/album groups, and Bento Grid. by @Adams-404
+
+### Fixes
+
+- **Android (`mobile/`):** Persist Library grid/list view, sort, and filter across tab switches. by @Adams-404
+- **Android (`mobile/`):** Remove redundant Search icon from Home header. by @Adams-404
+
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.5.2...v0.5.3
+
+
+## v0.5.2 — 2026-12-26
+
+Major mobile expansion with Spotify Noir UI, multi-platform playlist auto-pull, branded share studio, Account Center, and 12 palettes.
+
+### Features
+
+- **Android (`mobile/`):** Spotify Noir UI, multi-platform playlist auto-pull, branded PNG share studio, Account Center with `.songnest` backups, 12 palettes, 7 fonts, onboarding, and live in-app updates. by @Icedmist
+
+### Fixes
+
+- Clean up desktop header styling. by @Smasduq
+
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.5.1...v0.5.2
 
 
 ## v0.5.1 — 2026-12-23
@@ -120,6 +206,22 @@ First release of the native Flutter Android app with standalone on-device playba
   also fails if the Windows installer is missing `bin/songnest.exe`. by @Smasduq
 
 **Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.4.3...v0.5.0
+
+
+## v0.4.4 — 2026-12-24
+
+Major Android update with Bento Deck home screen widgets, wavy progress bars, Nothing-style pixel fonts, true black AMOLED theme, unlimited Spotify playlist import, and live playlist download progress.
+
+### Features & Improvements
+
+- **Android Widgets (`mobile/`):** Redesign the 4×2 home screen widget into **Bento Deck** with an art-tinted deck card, faded Up Next queue covers, elapsed/total timestamps, and a 2×2 tactile control grid.
+- **Android Widgets (`mobile/`):** Add **Wavy**, **Nothing Dots**, and **Classic Pill** progress bar styles, plus **Nothing Dots** (`DotGothic16`), **Retro Pixel** (`Silkscreen`), **Tech Mono**, and **Modern Sans** widget fonts configurable in Widget Studio and Settings.
+- **Android Theme (`mobile/`):** Add a **True Black AMOLED** theme mode (`#000000` background) in **Settings → THEMES**.
+- **Spotify Import (`mobile/`):** Remove the 100-track Spotify embed limit by paginating `fetchPlaylist` via Spotify Pathfinder for playlists with 100+ tracks.
+- **Playlist Downloads (`mobile/`):** Fix playlist-wide "Download all" progress tracking and add a live **Downloading playlist · X / Y tracks** progress card inside `PlaylistDetailScreen`.
+- **Desktop CI (`.github/workflows/publish-alpha.yml`, `web/`):** Bundle `bin/*` resources for Windows NSIS and fix `CARGO_BUILD_TARGET` / `--target` sidecar handling.
+
+**Full Changelog**: https://github.com/Smasduq/songnest/compare/v0.4.3...v0.4.4
 
 
 ## v0.4.3 — 2026-11-10
