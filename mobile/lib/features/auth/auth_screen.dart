@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/auth/accounts_api.dart';
@@ -87,30 +88,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
 
     try {
       final api = ref.read(accountsApiProvider);
-      final authorizeUrl = await api.startOAuth(provider);
+      final TokenPair pair;
 
-      // Open browser — the server-side web-callback exchanges the code and
-      // bounces back to songnest://callback#songnest_auth=<tokens_json>.
-      final resultUrl = await FlutterWebAuth2.authenticate(
-        url: authorizeUrl,
-        callbackUrlScheme: 'songnest',
-      );
-
-      // Parse tokens from the URL fragment.
-      final uri = Uri.parse(resultUrl);
-      final fragment = uri.fragment;
-      if (fragment.isEmpty) {
-        throw AccountsApiException('Invalid $provider response');
+      if (provider == 'google') {
+        pair = await _doGoogleNativeSignIn(api);
+      } else {
+        pair = await _doWebCallbackSignIn(api, provider);
       }
-      // Fragment is "songnest_auth=<url-encoded-json>".
-      final fragmentParams = Uri.splitQueryString(fragment);
-      final authJson = fragmentParams['songnest_auth'];
-      if (authJson == null || authJson.isEmpty) {
-        throw AccountsApiException('Invalid $provider response');
-      }
-      final pair = TokenPair.fromJson(
-        jsonDecode(authJson) as Map<String, dynamic>,
-      );
 
       await ref.read(authProvider.notifier).completeOAuthLogin(pair);
       if (!mounted) return;
@@ -120,7 +104,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
       });
     } on PlatformException catch (e) {
       if (!mounted) return;
-      if (e.code == 'CANCELED') {
+      if (e.code == 'CANCELED' || e.code == 'sign_in_canceled') {
         setState(() {
           _modalStatus = _ModalStatus.closed;
           _modalError = '';
@@ -141,6 +125,55 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
         _modalError = msg;
       });
     }
+  }
+
+  /// Native Google Sign-In via the Android SDK — uses the Android OAuth
+  /// client (package name + SHA-1), no redirect URI needed.
+  Future<TokenPair> _doGoogleNativeSignIn(AccountsApi api) async {
+    final googleSignIn = GoogleSignIn(scopes: ['email', 'openid', 'profile']);
+    final account = await googleSignIn.signIn();
+    if (account == null) {
+      // User cancelled the picker.
+      throw PlatformException(code: 'sign_in_canceled');
+    }
+    final auth = await account.authentication;
+    final accessToken = auth.accessToken;
+    if (accessToken == null || accessToken.isEmpty) {
+      throw const AccountsApiException('Google sign-in failed — no token');
+    }
+    // Send the Google access token to the backend; it verifies with
+    // Google's userinfo endpoint and returns Songnest tokens.
+    return api.loginWithGoogleToken(accessToken);
+  }
+
+  /// Server-side web-callback flow (GitHub): the server receives the
+  /// provider redirect, exchanges the code, and bounces back with tokens
+  /// in a URL fragment.
+  Future<TokenPair> _doWebCallbackSignIn(
+    AccountsApi api,
+    String provider,
+  ) async {
+    final authorizeUrl = await api.startOAuth(provider);
+
+    final resultUrl = await FlutterWebAuth2.authenticate(
+      url: authorizeUrl,
+      callbackUrlScheme: 'songnest',
+    );
+
+    // Parse tokens from the URL fragment.
+    final uri = Uri.parse(resultUrl);
+    final fragment = uri.fragment;
+    if (fragment.isEmpty) {
+      throw AccountsApiException('Invalid $provider response');
+    }
+    final fragmentParams = Uri.splitQueryString(fragment);
+    final authJson = fragmentParams['songnest_auth'];
+    if (authJson == null || authJson.isEmpty) {
+      throw AccountsApiException('Invalid $provider response');
+    }
+    return TokenPair.fromJson(
+      jsonDecode(authJson) as Map<String, dynamic>,
+    );
   }
 
   void _handleConfirmSubmit() {

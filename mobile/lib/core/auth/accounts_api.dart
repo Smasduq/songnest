@@ -302,6 +302,28 @@ class AccountsApi {
     });
   }
 
+  /// Exchange a Google access token (from the native Google Sign-In SDK)
+  /// for Songnest tokens.
+  Future<TokenPair> loginWithGoogleToken(String accessToken) {
+    return _withClient((client) async {
+      final res = await client
+          .post(
+            Uri.parse('$_baseUrl/auth/google/native-token'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'access_token': accessToken}),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        final body = _tryDecodeBody(res.body);
+        throw AccountsApiException(
+          body ?? 'Google sign-in failed',
+          statusCode: res.statusCode,
+        );
+      }
+      return TokenPair.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+    });
+  }
+
   /// Start the server-side web-callback OAuth flow.
   ///
   /// The provider redirects to the server's own `/auth/<provider>/web-callback`,

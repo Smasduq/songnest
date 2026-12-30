@@ -84,6 +84,50 @@ pub async fn start(
     Ok(Json(StartResponse { authorize_url: url }))
 }
 
+// ── Native token flow (Android / native Google Sign-In SDK) ────────
+
+#[derive(Debug, Deserialize)]
+pub struct NativeTokenBody {
+    pub access_token: String,
+}
+
+/// `POST /auth/google/native-token` → verify a Google access token obtained
+/// via the native Google Sign-In SDK (Android), fetch user info, find-or-create
+/// user, return Songnest tokens.
+pub async fn native_token(
+    State(state): State<AppState>,
+    Json(body): Json<NativeTokenBody>,
+) -> Result<Json<TokenPair>, AppError> {
+    let access = body.access_token.trim().to_owned();
+    if access.is_empty() || access.len() > 4096 {
+        return Err(AppError::Auth(AuthError::InvalidInput(
+            "invalid google token",
+        )));
+    }
+
+    let http = reqwest::Client::new();
+    let info: GoogleUserinfo = http
+        .get("https://openidconnect.googleapis.com/v1/userinfo")
+        .bearer_auth(&access)
+        .send()
+        .await
+        .map_err(|_| AppError::Auth(AuthError::Unauthorized))?
+        .json()
+        .await
+        .map_err(|_| AppError::Auth(AuthError::Unauthorized))?;
+    if !info.email_verified {
+        return Err(AppError::Auth(AuthError::Unauthorized));
+    }
+    let email = password::normalize_email(&info.email);
+    password::validate_email(&email).map_err(AuthError::InvalidInput)?;
+
+    Ok(Json(
+        find_or_create_google_user(&state, &info.sub, &email).await?,
+    ))
+}
+
+// ── Authorization code callback (desktop / web) ────────────────────
+
 #[derive(Debug, Deserialize)]
 pub struct CallbackBody {
     pub code: String,
