@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/providers.dart';
 import '../../core/api/music_api_client.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/empty_state.dart';
@@ -38,36 +39,43 @@ class FullScreenLyricsScreen extends ConsumerWidget {
     final progress = durSecs > 0
         ? (time.positionSeconds / durSecs).clamp(0.0, 1.0)
         : 0.0;
+    final lyricsGlassBg = ref.watch(lyricsGlassBackgroundProvider);
     final hasCover = track != null && track.coverUrl.isNotEmpty;
+    final surfaceColor = spotifyLyricsSurfaceColor(c.artworkTint);
+    final bgColor = lyricsGlassBg
+        ? const Color(0xFF0A0A0D)
+        : surfaceColor;
 
     return Material(
-      color: const Color(0xFF0A0A0D),
+      color: bgColor,
       child: Stack(
         children: [
-          // Song artwork (visible through the glass blur)
-          if (hasCover)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: SongArtworkImage(
-                  url: track.coverUrl,
-                  fit: BoxFit.cover,
+          if (lyricsGlassBg) ...[
+            // Song artwork (visible through the glass blur)
+            if (hasCover)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: SongArtworkImage(
+                    url: track.coverUrl,
+                    fit: BoxFit.cover,
+                  ),
                 ),
               ),
-            ),
-          // Glass overlay matching nav bar style
-          Positioned.fill(
-            child: IgnorePointer(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0A0A0D)
-                        .withValues(alpha: 0.72),
+            // Glass overlay matching nav bar style
+            Positioned.fill(
+              child: IgnorePointer(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0A0A0D)
+                          .withValues(alpha: 0.72),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
+          ],
           Column(
             children: [
             // Spotify top bar: circular dismiss + centered title/artist

@@ -297,6 +297,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel>
   Widget build(BuildContext context) {
     final c = context.colors;
     final hideSyncBar = ref.watch(hideLyricsSyncControlsProvider);
+    final sparklesEnabled = ref.watch(lyricsSparklesProvider);
     final artPalette =
         ref.watch(activeArtworkPaletteProvider) ?? ArtworkPalette.fallback;
     final onColor = widget.onColoredSurface;
@@ -587,7 +588,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel>
                         letterSpacing: widget.large ? -0.55 : -0.35,
                         color: lineColor,
                       ),
-                      child: isActive
+                      child: isActive && sparklesEnabled
                           ? SparklesText(
                               text: displayText,
                               sparklesCount: widget.large ? 10 : 6,

@@ -68,6 +68,8 @@ class PrefsStore {
   static const _paletteKey = 'songnest-palette';
   static const _fontKey = 'songnest-font';
   static const _hideLyricsSyncKey = 'songnest-hide-lyrics-sync';
+  static const _lyricsSparklesKey = 'songnest-lyrics-sparkles';
+  static const _lyricsGlassBgKey = 'songnest-lyrics-glass-bg';
   static const _onboardingDoneKey = 'songnest-onboarding-done-v1';
   static const _userProfileKey = 'songnest-user-profile-v1';
   static const _dynamicArtworkKey = 'songnest-dynamic-artwork';
@@ -134,6 +136,16 @@ class PrefsStore {
 
   Future<void> setHideLyricsSyncControls(bool hide) =>
       _prefs.setBool(_hideLyricsSyncKey, hide);
+
+  bool getLyricsSparkles() => _prefs.getBool(_lyricsSparklesKey) ?? true;
+
+  Future<void> setLyricsSparkles(bool enabled) =>
+      _prefs.setBool(_lyricsSparklesKey, enabled);
+
+  bool getLyricsGlassBackground() => _prefs.getBool(_lyricsGlassBgKey) ?? true;
+
+  Future<void> setLyricsGlassBackground(bool enabled) =>
+      _prefs.setBool(_lyricsGlassBgKey, enabled);
 
   bool getOnboardingCompleted() =>
       _prefs.getBool(_onboardingDoneKey) ?? false;
