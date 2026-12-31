@@ -478,6 +478,10 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
     return ListView(
       padding: EdgeInsets.fromLTRB(16, widget.topInset + 10, 16, widget.bottomInset + 20),
       children: [
+        Builder(builder: (context) {
+          final content = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
         // Profile Hero Card
         Container(
           padding: const EdgeInsets.all(18),
@@ -818,6 +822,16 @@ class _AccountCenterScreenState extends ConsumerState<AccountCenterScreen> {
             ],
           ),
         ),
+            ],
+          );
+          if (!isDesktop) return content;
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: content,
+            ),
+          );
+        }),
       ],
     );
   }

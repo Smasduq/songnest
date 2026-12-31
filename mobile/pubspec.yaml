@@ -57,6 +57,8 @@ dependencies:
   flutter_svg: ^2.0.17
   google_sign_in: ^6.3.0
   window_manager: ^0.7.2
+  just_audio_media_kit: ^2.1.0
+  ffi: ^2.1.4
 
 dev_dependencies:
   flutter_test:

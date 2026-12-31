@@ -85,41 +85,54 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
 
     final activeTrack = player.currentTrack;
 
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.space): () {
-          if (_searchFocus.hasFocus) return;
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final key = event.logicalKey;
+        final ctrl = HardwareKeyboard.instance.isControlPressed;
+
+        if (key == LogicalKeyboardKey.space) {
+          final pf = FocusManager.instance.primaryFocus;
+          if (pf != null && pf.context != null &&
+              pf.context!.findAncestorWidgetOfExactType<EditableText>() != null) {
+            return KeyEventResult.ignored;
+          }
           playerCtrl.toggle();
-        },
-        const SingleActivator(LogicalKeyboardKey.arrowRight,
-            control: true): () =>
-            playerCtrl.seekToMs(
-              (ref.read(playbackTimeProvider).position +
-                      const Duration(seconds: 10))
-                  .inMilliseconds,
-            ),
-        const SingleActivator(LogicalKeyboardKey.arrowLeft,
-            control: true): () =>
-            playerCtrl.seekToMs(
-              (ref.read(playbackTimeProvider).position -
-                      const Duration(seconds: 10))
-                  .inMilliseconds,
-            ),
-        const SingleActivator(LogicalKeyboardKey.keyF,
-            control: true): () {
+          return KeyEventResult.handled;
+        }
+        if (ctrl && key == LogicalKeyboardKey.arrowRight) {
+          playerCtrl.seekToMs(
+            (ref.read(playbackTimeProvider).position +
+                    const Duration(seconds: 10))
+                .inMilliseconds,
+          );
+          return KeyEventResult.handled;
+        }
+        if (ctrl && key == LogicalKeyboardKey.arrowLeft) {
+          playerCtrl.seekToMs(
+            (ref.read(playbackTimeProvider).position -
+                    const Duration(seconds: 10))
+                .inMilliseconds,
+          );
+          return KeyEventResult.handled;
+        }
+        if (ctrl && key == LogicalKeyboardKey.keyF) {
           navCtrl.go(AppPage.search);
           Future.microtask(_searchFocus.requestFocus);
-        },
-        const SingleActivator(LogicalKeyboardKey.keyN,
-            control: true): () =>
-            playerCtrl.next(manual: true),
-        const SingleActivator(LogicalKeyboardKey.keyP,
-            control: true): () =>
-            playerCtrl.prev(),
+          return KeyEventResult.handled;
+        }
+        if (ctrl && key == LogicalKeyboardKey.keyN) {
+          playerCtrl.next(manual: true);
+          return KeyEventResult.handled;
+        }
+        if (ctrl && key == LogicalKeyboardKey.keyP) {
+          playerCtrl.prev();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
       },
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
+      child: Scaffold(
       backgroundColor: c.background,
       body: Stack(
         children: [
@@ -227,7 +240,6 @@ class _DesktopShellState extends ConsumerState<DesktopShell> {
           ToastHost(bottomOffset: activeTrack != null ? _playerBarHeight + 16 : 16),
         ],
       ),
-    ),
     ),
     );
   }
@@ -757,13 +769,16 @@ class _DesktopHeader extends ConsumerWidget {
           if (nav.canGoBack) const SizedBox(width: 8),
 
           // Page title
-          Text(
-            _titleFor(nav.currentPage, nav),
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-              color: c.foreground,
+          Flexible(
+            child: Text(
+              _titleFor(nav.currentPage, nav),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+                color: c.foreground,
+              ),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
 
@@ -922,19 +937,19 @@ class _DesktopPlayerBar extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final barContent = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
           // Left: track info
           SongArtwork(
             url: track.coverUrl,
-            width: 56,
-            height: 56,
-            borderRadius: 10,
+            width: 44,
+            height: 44,
+            borderRadius: 8,
           ),
-          const SizedBox(width: 14),
-          SizedBox(
-            width: 200,
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -942,7 +957,7 @@ class _DesktopPlayerBar extends ConsumerWidget {
                 MarqueeText(
                   text: track.title,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: c.foreground,
                   ),
@@ -953,21 +968,23 @@ class _DesktopPlayerBar extends ConsumerWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
                     color: c.mutedForeground,
                   ),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 12),
 
           // Center: controls + seek
           Expanded(
+            flex: 5,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     _PlayerIconBtn(
                       icon: Icons.shuffle_rounded,
@@ -976,27 +993,27 @@ class _DesktopPlayerBar extends ConsumerWidget {
                       onPressed: playerCtrl.toggleShuffle,
                       tooltip: 'Shuffle',
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
                     _PlayerIconBtn(
                       icon: Icons.skip_previous_rounded,
                       size: 22,
                       onPressed: playerCtrl.prev,
                       tooltip: 'Previous',
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     _PlayPauseBtn(
                       playing: player.playing,
                       buffering: player.buffering,
                       onPressed: playerCtrl.toggle,
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     _PlayerIconBtn(
                       icon: Icons.skip_next_rounded,
                       size: 22,
                       onPressed: () => playerCtrl.next(manual: true),
                       tooltip: 'Next',
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
                     _PlayerIconBtn(
                       icon: switch (player.repeat) {
                         RepeatMode.off => Icons.repeat_rounded,
@@ -1011,23 +1028,21 @@ class _DesktopPlayerBar extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 4),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Row(
-                    children: [
-                      Text(
-                        _formatDuration(time.position),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: c.mutedForeground,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                Row(
+                  children: [
+                    Text(
+                      _formatDuration(time.position),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: c.mutedForeground,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SongnestSeekBar(
-                          value: posRatio,
-                          durationSeconds: time.durationSeconds,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SongnestSeekBar(
+                        value: posRatio,
+                        durationSeconds: time.durationSeconds,
                           onSeek: (ratio) {
                             playerCtrl.seekToRatio(ratio);
                           },
@@ -1046,7 +1061,6 @@ class _DesktopPlayerBar extends ConsumerWidget {
                       ),
                     ],
                   ),
-                ),
               ],
             ),
           ),

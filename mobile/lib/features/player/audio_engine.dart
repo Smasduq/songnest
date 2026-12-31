@@ -399,26 +399,28 @@ class DirectJustAudioEngine implements AudioEngine {
   @override
   int? get androidAudioSessionId => _player.androidAudioSessionId;
 
+  Future<void> _setSource(Song track, Duration startAt) async {
+    final url = track.streamUrl;
+    if (url.startsWith('file://')) {
+      await _player.setFilePath(url.substring(7), initialPosition: startAt);
+    } else if (url.startsWith('/')) {
+      await _player.setFilePath(url, initialPosition: startAt);
+    } else {
+      await _player.setUrl(
+        url,
+        headers: track.streamHeaders.isNotEmpty ? track.streamHeaders : null,
+        initialPosition: startAt,
+      );
+    }
+  }
+
   @override
   Future<void> loadAndPlay(
     Song track, {
     Duration startAt = Duration.zero,
   }) async {
     try {
-      if (track.streamUrl.startsWith('file://')) {
-        await _player.setFilePath(
-          track.streamUrl.substring(7),
-          initialPosition: startAt,
-        );
-      } else if (track.streamUrl.startsWith('/')) {
-        await _player.setFilePath(track.streamUrl, initialPosition: startAt);
-      } else {
-        await _player.setUrl(
-          track.streamUrl,
-          headers: track.streamHeaders.isNotEmpty ? track.streamHeaders : null,
-          initialPosition: startAt,
-        );
-      }
+      await _setSource(track, startAt);
       unawaited(
         _player.play().catchError((Object e) {
           if (e is! PlayerInterruptedException && !_errorCtrl.isClosed) {
@@ -439,20 +441,7 @@ class DirectJustAudioEngine implements AudioEngine {
     Duration startAt = Duration.zero,
   }) async {
     try {
-      if (track.streamUrl.startsWith('file://')) {
-        await _player.setFilePath(
-          track.streamUrl.substring(7),
-          initialPosition: startAt,
-        );
-      } else if (track.streamUrl.startsWith('/')) {
-        await _player.setFilePath(track.streamUrl, initialPosition: startAt);
-      } else {
-        await _player.setUrl(
-          track.streamUrl,
-          headers: track.streamHeaders.isNotEmpty ? track.streamHeaders : null,
-          initialPosition: startAt,
-        );
-      }
+      await _setSource(track, startAt);
       await _player.pause();
     } on PlayerInterruptedException {
       // ignored

@@ -358,7 +358,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const SizedBox(height: 16),
 
           // Quick playlist actions (+ New Playlist, Import Spotify, Genre filter)
-          Row(
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: isDesktop ? 480 : double.infinity),
+            child: Row(
             children: [
               Expanded(
                 child: context.isLiquidGlass
@@ -522,6 +524,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ],
           ),
+          ),
 
           const SizedBox(height: 14),
 
@@ -568,16 +571,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                _selectedTabIndex == 3
-                    ? 'Downloaded'
-                    : discovery.selectedGenre.id == 0
-                        ? 'Playlist'
-                        : 'Top ${discovery.selectedGenre.label}',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: c.foreground,
+              Flexible(
+                child: Text(
+                  _selectedTabIndex == 3
+                      ? 'Downloaded'
+                      : discovery.selectedGenre.id == 0
+                          ? 'Playlist'
+                          : 'Top ${discovery.selectedGenre.label}',
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: c.foreground,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               if (activeHits.isNotEmpty && _selectedTabIndex != 3)
