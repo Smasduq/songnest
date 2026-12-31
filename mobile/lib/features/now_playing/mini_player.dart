@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/platform/platform_utils.dart';
 
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/liquid_glass.dart';
@@ -120,7 +121,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
               ),
               IconButton(
                 onPressed: () {
-                  HapticFeedback.selectionClick();
+                  Haptics.selectionClick();
                   dataCtrl.toggleLike(track);
                 },
                 tooltip: liked ? 'Unlike' : 'Like',
@@ -135,7 +136,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
               ),
               IconButton(
                 onPressed: () {
-                  HapticFeedback.selectionClick();
+                  Haptics.selectionClick();
                   ctrl.toggle();
                 },
                 tooltip: player.playing ? 'Pause' : 'Play',
@@ -168,10 +169,10 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
         onHorizontalDragEnd: (d) {
           final vx = d.velocity.pixelsPerSecond.dx;
           if (_dragX < -60 || vx < -500) {
-            HapticFeedback.lightImpact();
+            Haptics.lightImpact();
             ctrl.next(manual: true);
           } else if (_dragX > 60 || vx > 500) {
-            HapticFeedback.lightImpact();
+            Haptics.lightImpact();
             ctrl.prev();
           }
           setState(() => _dragX = 0);

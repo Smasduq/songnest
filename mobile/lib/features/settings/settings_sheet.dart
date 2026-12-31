@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/providers.dart';
 import '../../app/toast_controller.dart';
 import '../../core/local/storage_manager.dart';
+import '../../core/platform/platform_utils.dart';
 import '../../core/storage/prefs_store.dart';
 import '../../core/theme/songnest_theme.dart';
 import '../../shared/widgets/liquid_glass.dart';
@@ -951,12 +952,13 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                   ),
                   const SizedBox(height: 10),
                 ],
-                _SettingsTile(
-                  icon: LucideIcons.slidersHorizontal,
-                  label: 'System Equalizer & Bass Boost',
-                  onTap: () =>
-                      ref.read(playerProvider.notifier).openSystemEqualizer(),
-                ),
+                if (isMobile)
+                  _SettingsTile(
+                    icon: LucideIcons.slidersHorizontal,
+                    label: 'System Equalizer & Bass Boost',
+                    onTap: () =>
+                        ref.read(playerProvider.notifier).openSystemEqualizer(),
+                  ),
                 if (_storage != null) ...[
                   const SizedBox(height: 18),
                   Row(

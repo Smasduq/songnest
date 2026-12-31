@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../core/api/music_api_client.dart';
 import '../../core/api/music_backend.dart';
+import '../../core/platform/platform_utils.dart';
 import '../../core/artwork/artwork_color_extractor.dart';
 import '../../core/models/music_models.dart';
 import '../../core/theme/songnest_theme.dart';
@@ -576,33 +577,44 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel>
                     padding: EdgeInsets.symmetric(
                       vertical: widget.large ? 10 : 7,
                     ),
-                    child: AnimatedDefaultTextStyle(
+                    child: Builder(
+                      builder: (context) {
+                      final largeFontSize = isDesktop ? 22.0 : 26.5;
+                      final smallFontSize = isDesktop ? 16.0 : 19.5;
+                      final fontSize = widget.large ? largeFontSize : smallFontSize;
+                      final spacing = widget.large ? -0.55 : -0.35;
+                      return AnimatedDefaultTextStyle(
                       duration: context.reduceMotion
                           ? Duration.zero
                           : const Duration(milliseconds: 220),
                       curve: Curves.easeOutCubic,
                       style: TextStyle(
-                        fontSize: widget.large ? 26.5 : 19.5,
+                        fontSize: fontSize,
                         height: 1.32,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: widget.large ? -0.55 : -0.35,
+                        letterSpacing: spacing,
                         color: lineColor,
                       ),
                       child: isActive && sparklesEnabled
                           ? SparklesText(
                               text: displayText,
+                              textAlign: TextAlign.center,
                               sparklesCount: widget.large ? 10 : 6,
                               colors: artPalette,
                               style: TextStyle(
-                                fontSize: widget.large ? 26.5 : 19.5,
+                                fontSize: fontSize,
                                 height: 1.32,
                                 fontWeight: FontWeight.w800,
-                                letterSpacing:
-                                    widget.large ? -0.55 : -0.35,
+                                letterSpacing: spacing,
                                 color: lineColor,
                               ),
                             )
-                          : Text(displayText),
+                          : Text(
+                              displayText,
+                              textAlign: TextAlign.center,
+                            ),
+                    );
+                    },
                     ),
                   ),
                 ),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/platform/platform_utils.dart';
 import '../../app/providers.dart';
 import '../../app/toast_controller.dart';
 import '../../core/local/spotify_importer.dart';
@@ -74,7 +75,7 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
       ref.read(toastProvider.notifier).show('Clipboard is empty');
       return;
     }
-    HapticFeedback.lightImpact();
+    Haptics.lightImpact();
     setState(() {
       if (_csvMode) {
         _csvCtrl.text = text;
@@ -105,7 +106,7 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
     final platform = _csvMode
         ? PlaylistPlatform.unknown
         : detectPlaylistPlatform(input);
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
     setState(() {
       _error = null;
       _preview = null;
@@ -162,14 +163,14 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
         _detectedPlatform = pulled.platform;
       }
       if (!mounted) return;
-      HapticFeedback.mediumImpact();
+      Haptics.mediumImpact();
       setState(() {
         _preview = res;
         _nameCtrl.text = res.playlistName;
       });
     } catch (e) {
       if (!mounted) return;
-      HapticFeedback.heavyImpact();
+      Haptics.heavyImpact();
       setState(() {
         _error = e.toString().replaceFirst('Exception: ', '');
       });
@@ -190,7 +191,7 @@ class _SpotifyImportSheetState extends ConsumerState<_SpotifyImportSheet> {
       return;
     }
 
-    HapticFeedback.mediumImpact();
+    Haptics.mediumImpact();
     setState(() {
       _saving = true;
       _error = null;

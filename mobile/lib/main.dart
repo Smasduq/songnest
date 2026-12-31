@@ -1,16 +1,20 @@
 import 'dart:async';
+import 'dart:ffi' hide Size;
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
+import 'package:window_manager/legacy.dart';
 
 import 'app/app_shell.dart';
+import 'app/desktop_shell.dart';
 import 'app/providers.dart';
-import 'core/models/music_models.dart';
+import 'core/platform/platform_utils.dart';
 import 'core/storage/prefs_store.dart';
 import 'core/theme/songnest_theme.dart';
 import 'features/library/music_data_controller.dart';
@@ -23,25 +27,49 @@ import 'shared/widgets/liquid_glass.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   unawaited(LiquidGlassShaderCache.precache());
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: Colors.transparent,
-    ),
-  );
+  if (isMobile) {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+      ),
+    );
+  }
 
-  if (!kIsWeb && (Platform.isLinux || Platform.isWindows)) {
+  if (isDesktop) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+    if (Platform.isLinux) {
+      final libc = DynamicLibrary.open('libc.so.6');
+      final setlocale = libc.lookupFunction<
+          Pointer<Utf8> Function(Int32, Pointer<Utf8>),
+          Pointer<Utf8> Function(int, Pointer<Utf8>)>('setlocale');
+      final cLocale = 'C'.toNativeUtf8();
+      // LC_NUMERIC=1 on glibc — mpv requires LC_NUMERIC="C"
+      setlocale(1, cLocale);
+    }
+    JustAudioMediaKit.ensureInitialized();
+    await windowManager.ensureInitialized();
+    const windowOptions = WindowOptions(
+      size: Size(1200, 800),
+      minimumSize: Size(900, 600),
+      center: true,
+      title: 'Songnest',
+      titleBarStyle: TitleBarStyle.normal,
+    );
+    await windowManager.waitUntilReadyToShow(windowOptions, () async {
+      await windowManager.show();
+      await windowManager.focus();
+    });
   }
 
   final sharedPrefs = await SharedPreferences.getInstance();
   final prefsStore = PrefsStore(sharedPrefs);
 
   AudioEngine audioEngine;
-  if (!kIsWeb && Platform.isLinux) {
-    audioEngine = _LinuxPreviewAudioEngine();
+  if (isDesktop) {
+    audioEngine = DirectJustAudioEngine();
   } else {
     try {
       audioEngine = await SongnestAudioHandler.init();
@@ -107,7 +135,7 @@ class _SongnestAppState extends ConsumerState<SongnestApp>
     final playfulMotion = ref.watch(playfulMotionProvider);
     final liquidGlass = ref.watch(liquidGlassConfigProvider);
     final artPalette = ref.watch(activeArtworkPaletteProvider);
-    ref.watch(homeWidgetSyncProvider);
+    if (isMobile) ref.watch(homeWidgetSyncProvider);
 
     ref.listen<String?>(
       playerProvider.select((s) => s.currentTrack?.coverUrl),
@@ -145,7 +173,7 @@ class _SongnestAppState extends ConsumerState<SongnestApp>
       ),
       themeMode: themeMode,
       home: onboardingDone
-          ? const AppShell()
+          ? (isDesktop ? const DesktopShell() : const AppShell())
           : OnboardingScreen(
               onFinished: () => ref
                   .read(onboardingCompletedProvider.notifier)
@@ -155,56 +183,3 @@ class _SongnestAppState extends ConsumerState<SongnestApp>
   }
 }
 
-/// Lightweight ticking audio engine for Linux desktop UI preview (where
-/// mobile-only `just_audio` / `audio_service` plugins are unavailable).
-class _LinuxPreviewAudioEngine extends FakeAudioEngine {
-  Timer? _ticker;
-
-  void _startTicker() {
-    _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      if (!isPlaying) return;
-      final next = position + const Duration(milliseconds: 250);
-      if (duration > Duration.zero && next >= duration) {
-        setFakePosition(duration);
-        pause();
-        emitCompleted();
-      } else {
-        setFakePosition(next);
-      }
-    });
-  }
-
-  @override
-  Future<void> loadAndPlay(
-    Song track, {
-    Duration startAt = Duration.zero,
-  }) async {
-    await super.loadAndPlay(track, startAt: startAt);
-    _startTicker();
-  }
-
-  @override
-  Future<void> play() async {
-    await super.play();
-    _startTicker();
-  }
-
-  @override
-  Future<void> pause() async {
-    _ticker?.cancel();
-    await super.pause();
-  }
-
-  @override
-  Future<void> stop() async {
-    _ticker?.cancel();
-    await super.stop();
-  }
-
-  @override
-  Future<void> dispose() async {
-    _ticker?.cancel();
-    await super.dispose();
-  }
-}

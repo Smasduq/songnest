@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/platform/platform_utils.dart';
 
 import '../../core/api/music_api_client.dart';
 import '../../core/models/music_models.dart';
@@ -112,10 +113,10 @@ class _SongCardState extends State<SongCard>
     if (_crossed == null) {
       if (next < -_commitPx) {
         _crossed = 'left';
-        HapticFeedback.mediumImpact();
+        Haptics.mediumImpact();
       } else if (next > _commitPx) {
         _crossed = 'right';
-        HapticFeedback.mediumImpact();
+        Haptics.mediumImpact();
       }
     } else if (_crossed == 'left' && next > -_hysteresisPx) {
       _crossed = null;
@@ -160,7 +161,7 @@ class _SongCardState extends State<SongCard>
 
   Future<void> _openContextMenu() async {
     if (_tapBlocked) return;
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
     final c = context.colors;
     final canDownload = widget.downloadableDz != null &&
         widget.dl != DlState.working &&

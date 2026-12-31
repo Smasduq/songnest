@@ -65,11 +65,11 @@ class FullScreenLyricsScreen extends ConsumerWidget {
             Positioned.fill(
               child: IgnorePointer(
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  filter: ImageFilter.blur(sigmaX: 64, sigmaY: 64),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: const Color(0xFF0A0A0D)
-                          .withValues(alpha: 0.72),
+                          .withValues(alpha: 0.82),
                     ),
                   ),
                 ),
@@ -108,25 +108,56 @@ class FullScreenLyricsScreen extends ConsumerWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: track != null
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
+                        ? Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              MarqueeText(
-                                text: track.title,
-                                style: const TextStyle(
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.2,
-                                  color: Colors.white,
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: SizedBox(
+                                  width: 40,
+                                  height: 40,
+                                  child: hasCover
+                                      ? SongArtworkImage(
+                                          url: track.coverUrl,
+                                          fit: BoxFit.cover,
+                                        )
+                                      : const DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: Color(0xFF2A2A2E),
+                                          ),
+                                          child: Icon(
+                                            Icons.music_note_rounded,
+                                            size: 20,
+                                            color: Colors.white54,
+                                          ),
+                                        ),
                                 ),
                               ),
-                              const SizedBox(height: 1),
-                              MarqueeText(
-                                text: track.artist,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white.withValues(alpha: 0.80),
+                              const SizedBox(width: 10),
+                              Flexible(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    MarqueeText(
+                                      text: track.title,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.2,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 1),
+                                    MarqueeText(
+                                      text: track.artist,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.white.withValues(alpha: 0.80),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],

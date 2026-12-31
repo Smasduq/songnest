@@ -1,8 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-
+import '../../core/platform/platform_utils.dart';
 import '../../core/theme/songnest_theme.dart';
 
 /// Tactile burst button with expanding ring + 12 radial particles mirroring
@@ -56,7 +55,7 @@ class _BurstButtonState extends State<BurstButton>
 
   void _handleTap() {
     if (widget.disabled || widget.busy) return;
-    HapticFeedback.lightImpact();
+    Haptics.lightImpact();
     final shouldBurst = !widget.burstOnActivateOnly || !widget.pressed;
     if (shouldBurst && !context.reduceMotion) {
       _burstCtrl.forward(from: 0);

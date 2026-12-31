@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app/navigation_controller.dart';
 import '../../app/providers.dart';
+import '../../core/platform/platform_utils.dart';
 import '../../core/api/music_api_client.dart';
 import '../../core/models/music_models.dart';
 import '../../core/storage/prefs_store.dart';
@@ -161,40 +162,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         children: [
           const DownloaderHealthBanner(),
 
-          // Centered Brand Header + Settings action (Search lives in bottom nav & Library)
-          Row(
-            children: [
-              const SizedBox(width: 40),
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => navCtrl.go(AppPage.account),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const SongnestLogoMark(size: 32),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Songnest',
-                        style: TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.5,
-                          color: c.primary,
+          if (!isDesktop) ...[
+            // Centered Brand Header + Settings action (Search lives in bottom nav & Library)
+            Row(
+              children: [
+                const SizedBox(width: 40),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => navCtrl.go(AppPage.account),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const SongnestLogoMark(size: 32),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Songnest',
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.5,
+                            color: c.primary,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              LiquidGlassIconButton(
-                onPressed: navCtrl.openSettings,
-                tooltip: 'Settings',
-                icon: Icons.settings_rounded,
-                iconSize: 21,
-                iconColor: c.foreground,
-              ),
-            ],
-          ),
+                LiquidGlassIconButton(
+                  onPressed: navCtrl.openSettings,
+                  tooltip: 'Settings',
+                  icon: Icons.settings_rounded,
+                  iconSize: 21,
+                  iconColor: c.foreground,
+                ),
+              ],
+            ),
+          ],
 
           const SizedBox(height: 16),
 
@@ -355,7 +358,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           const SizedBox(height: 16),
 
           // Quick playlist actions (+ New Playlist, Import Spotify, Genre filter)
-          Row(
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: isDesktop ? 480 : double.infinity),
+            child: Row(
             children: [
               Expanded(
                 child: context.isLiquidGlass
@@ -519,6 +524,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ],
           ),
+          ),
 
           const SizedBox(height: 14),
 
@@ -565,16 +571,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                _selectedTabIndex == 3
-                    ? 'Downloaded'
-                    : discovery.selectedGenre.id == 0
-                        ? 'Playlist'
-                        : 'Top ${discovery.selectedGenre.label}',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: c.foreground,
+              Flexible(
+                child: Text(
+                  _selectedTabIndex == 3
+                      ? 'Downloaded'
+                      : discovery.selectedGenre.id == 0
+                          ? 'Playlist'
+                          : 'Top ${discovery.selectedGenre.label}',
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: c.foreground,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               if (activeHits.isNotEmpty && _selectedTabIndex != 3)
