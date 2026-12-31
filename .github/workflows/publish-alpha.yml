@@ -73,8 +73,98 @@ jobs:
               $PRE_FLAG
           fi
 
+  publish-flutter-desktop:
+    needs: [prepare-release]
+    if: ${{ inputs.android_only != true }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-24.04
+            target: linux
+            artifact: tar.gz
+          - platform: macos-latest
+            target: macos
+            arch: arm64
+            artifact: zip
+          - platform: macos-15-intel
+            target: macos
+            arch: x64
+            artifact: zip
+          - platform: windows-latest
+            target: windows
+            artifact: zip
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: install dependencies (Linux)
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev \
+            libmpv-dev
+
+      - name: install Flutter dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: build Flutter desktop (${{ matrix.target }})
+        working-directory: mobile
+        env:
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+        run: flutter build ${{ matrix.target }} --release
+
+      - name: package Linux bundle
+        if: matrix.target == 'linux'
+        env:
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+        run: |
+          cd mobile/build/linux/x64/release/bundle
+          tar czf "$RUNNER_TEMP/Songnest-${VERSION}-linux-x64.tar.gz" .
+
+      - name: package macOS bundle
+        if: matrix.target == 'macos'
+        env:
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          cd mobile/build/macos/Build/Products/Release
+          zip -ry "$RUNNER_TEMP/Songnest-${VERSION}-macos-${ARCH}.zip" songnest_mobile.app
+
+      - name: package Windows bundle
+        if: matrix.target == 'windows'
+        env:
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+        shell: pwsh
+        run: |
+          $src = "mobile\build\windows\x64\runner\Release"
+          Compress-Archive -Path "$src\*" -DestinationPath "$env:RUNNER_TEMP\Songnest-$env:VERSION-windows-x64.zip"
+
+      - name: upload to GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          gh release upload "$TAG" \
+            "$RUNNER_TEMP"/Songnest-*.{tar.gz,zip} \
+            --repo "$REPO" \
+            --clobber
+        shell: bash
+
   publish-android:
-    needs: [prepare-release, publish-desktop]
+    needs: [prepare-release, publish-flutter-desktop]
     if: ${{ !cancelled() && needs.prepare-release.result == 'success' }}
     permissions:
       contents: write
@@ -202,225 +292,10 @@ jobs:
             --repo "$REPO" \
             --clobber
 
-  publish-desktop:
-    needs: [prepare-release]
-    if: ${{ inputs.android_only != true }}
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: 'macos-latest' # Arm (M1+)
-            args: '--target aarch64-apple-darwin'
-          # GitHub's arm64 macOS pool is heavily capacity-constrained; build
-          # Intel on the native x86_64 runner instead of cross-compiling.
-          - platform: 'macos-15-intel' # Intel x86_64
-            args: '--target x86_64-apple-darwin'
-          # Ubuntu 24.04: modern bundled WebKit (icu 74 era). 22.04's WebKit
-          # aborts on current Mesa/Wayland hosts — see errors.md.
-          - platform: 'ubuntu-24.04'
-            args: ''
-          - platform: 'windows-latest'
-            # MSI rejects prerelease tags (must be numeric-only),
-            # so ship NSIS installer.
-            args: '-b nsis'
-
-    runs-on: ${{ matrix.platform }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: setup node
-        uses: actions/setup-node@v4
-        with:
-          node-version: lts/*
-          cache: 'npm'
-          cache-dependency-path: web/package-lock.json
-
-      - name: install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-
-      - name: install dependencies (ubuntu only)
-        if: matrix.platform == 'ubuntu-24.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-tools
-
-      - name: install frontend dependencies
-        working-directory: web
-        run: npm ci
-
-      - name: build sidecar (songnest)
-        working-directory: web
-        shell: bash
-        env:
-          MATRIX_ARGS: ${{ matrix.args }}
-        run: |
-          TARGET=""
-          if [[ "$MATRIX_ARGS" =~ --target[[:space:]]+([^[:space:]]+) ]]; then
-            TARGET="${BASH_REMATCH[1]}"
-          fi
-          if [ -n "$TARGET" ]; then
-            export CARGO_BUILD_TARGET="$TARGET"
-          fi
-          npm run desktop:sidecar
-
-      # Allow desktop builds to succeed even when TAURI_SIGNING_PRIVATE_KEY is
-      # not yet configured in repository secrets.
-      - name: resolve Tauri build args
-        id: tauri_args
-        shell: bash
-        env:
-          BASE_ARGS: ${{ matrix.args }}
-          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
-        run: |
-          if [ "$HAS_KEY" = "true" ]; then
-            echo "args=$BASE_ARGS" >> "$GITHUB_OUTPUT"
-          else
-            echo "TAURI_SIGNING_PRIVATE_KEY not set — disabling updater artifact signing."
-            echo 'args='"$BASE_ARGS"' --config {"bundle":{"createUpdaterArtifacts":false}}' >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: tauri-apps/tauri-action@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: web
-          tagName: ${{ needs.prepare-release.outputs.tag }}
-          releaseName: 'Songnest ${{ needs.prepare-release.outputs.tag }}'
-          releaseBody: |
-            Publishing — full notes are attached by the release-notes job from CHANGELOG.md.
-          releaseDraft: false
-          prerelease: ${{ needs.prepare-release.outputs.prerelease == 'true' }}
-          retryAttempts: 2
-          args: ${{ steps.tauri_args.outputs.args }}
-
-      # The app spawns bin/songnest.exe; an installer without it opens to a
-      # permanent "offline" screen. Fail the release instead of shipping that.
-      - name: verify the Windows installer ships the backend
-        if: matrix.platform == 'windows-latest'
-        shell: pwsh
-        run: |
-          $root = "web/src-tauri/target/release/bundle"
-          if (-not (Test-Path $root)) { $root = "target/release/bundle" }
-          $installer = Get-ChildItem $root -Recurse -Filter "*-setup.exe" | Select-Object -First 1
-          if (-not $installer) { throw "no NSIS installer found under $root" }
-          $seven = "C:\Program Files\7-Zip\7z.exe"
-          if (-not (Test-Path $seven)) {
-            Write-Warning "7-Zip not found; cannot inspect $($installer.FullName)"
-            exit 0
-          }
-          $listing = (& $seven l $installer.FullName) -join "`n"
-          if ($listing -notmatch 'bin[\\/]songnest\.exe') {
-            throw "$($installer.Name) is missing bin/songnest.exe"
-          }
-          Write-Host "verified: $($installer.Name) ships bin/songnest.exe"
-
-  # In-place desktop updates: build latest.json from the signed updater
-  # bundles (*.sig siblings) that tauri-action uploaded, and attach it to
-  # the same release. Skips cleanly when TAURI_SIGNING_PRIVATE_KEY is unset.
-  publish-updater-json:
-    needs: [prepare-release, publish-desktop]
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: build and upload latest.json
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          TAG: ${{ needs.prepare-release.outputs.tag }}
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/sigs && cd /tmp/sigs
-          gh release download "$TAG" --repo "$REPO" --pattern '*.sig' --clobber || true
-          if [ -z "$(ls -A /tmp/sigs/*.sig 2>/dev/null)" ]; then
-            echo "::notice::No signed desktop updater bundles (.sig) found — skipping latest.json."
-            exit 0
-          fi
-          META="$(gh release view "$TAG" --repo "$REPO" --json tagName,publishedAt,body)"
-          python3 - "$META" <<'EOF'
-          import json, os, sys
-
-          meta = json.loads(sys.argv[1])
-          tag = meta["tagName"]
-          base = f"https://github.com/{os.environ['REPO']}/releases/download/{tag}"
-
-          def sig_for(bundle: str) -> str | None:
-              p = f"/tmp/sigs/{bundle}.sig"
-              try:
-                  with open(p) as f:
-                      return f.read().strip()
-              except OSError:
-                  return None
-
-          names = sorted(os.listdir("/tmp/sigs"))
-          bundles = [n[:-4] for n in names if n.endswith(".sig")]
-
-          def pick(pred):
-              for b in bundles:
-                  if pred(b):
-                      return b
-              return None
-
-          low = lambda b: b.lower()
-          mac_arm = pick(lambda b: b.endswith(".app.tar.gz") and ("aarch64" in low(b) or "arm64" in low(b)))
-          mac_x64 = pick(lambda b: b.endswith(".app.tar.gz") and ("x86_64" in low(b) or "x64" in low(b) or "intel" in low(b)))
-          unmarked = [b for b in bundles if b.endswith(".app.tar.gz") and b not in (mac_arm, mac_x64)]
-          if mac_arm is None and unmarked:
-              mac_arm = unmarked.pop(0)
-          if mac_x64 is None and unmarked:
-              mac_x64 = unmarked.pop(0)
-          linux = (
-              pick(lambda b: low(b).endswith(".appimage"))
-              or pick(lambda b: low(b).endswith(".appimage.tar.gz"))
-          )
-          windows = (
-              pick(lambda b: low(b).endswith("-setup.exe") and "x64" in low(b))
-              or pick(lambda b: low(b).endswith(".exe"))
-              or pick(lambda b: low(b).endswith(".nsis.zip"))
-              or pick(lambda b: low(b).endswith(".msi.zip"))
-          )
-
-          platforms = {}
-          for key, bundle in (
-              ("darwin-aarch64", mac_arm),
-              ("darwin-x86_64", mac_x64),
-              ("linux-x86_64", linux),
-              ("windows-x86_64", windows),
-          ):
-              if bundle is None:
-                  print(f"::warning::no signed bundle for {key}")
-                  continue
-              sig = sig_for(bundle)
-              if not sig:
-                  print(f"::warning::missing sig for {bundle}")
-                  continue
-              platforms[key] = {"signature": sig, "url": f"{base}/{bundle}"}
-
-          if not platforms:
-              sys.exit("no signed updater bundles found — refusing to publish latest.json")
-
-          latest = {
-              "version": tag,
-              "notes": (meta.get("body") or "")[:4000],
-              "pub_date": meta.get("publishedAt"),
-              "platforms": platforms,
-          }
-          with open("/tmp/latest.json", "w") as f:
-              json.dump(latest, f, indent=2)
-          print(json.dumps({k: v["url"] for k, v in platforms.items()}, indent=2))
-          EOF
-          gh release upload "$TAG" /tmp/latest.json --repo "$REPO" --clobber
-
   # Auto-generate release notes from git commits with per-entry contributor
   # attribution.  Falls back to CHANGELOG.md when a matching section exists.
   publish-release-notes:
-    needs: [prepare-release, publish-desktop, publish-android, publish-updater-json]
+    needs: [prepare-release, publish-flutter-desktop, publish-android]
     if: always() && needs.prepare-release.result == 'success'
     permissions:
       contents: write
