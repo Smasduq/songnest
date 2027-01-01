@@ -1,6 +1,6 @@
 name: 'Release Songnest'
 
-# Automated multi-platform GitHub Releases for Songnest (Desktop + Flutter Android).
+# Automated multi-platform GitHub Releases for Songnest (Desktop + Flutter Android + crates.io).
 # Triggers on any version tag push like `v0.5.0`, or manually via
 # workflow_dispatch (pass the tag, e.g. `v0.5.0`). All jobs upload assets to the
 # SAME GitHub release.
@@ -72,6 +72,53 @@ jobs:
               --notes "Publishing release $TAG — full notes are attached once all platform builds finish." \
               $PRE_FLAG
           fi
+
+  publish-crates:
+    needs: [prepare-release]
+    if: ${{ inputs.android_only != true }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: publish songnest-core
+        run: |
+          cargo publish --dry-run -p songnest-core
+          cargo publish -p songnest-core
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+      - name: publish songnest-extract
+        run: |
+          for i in 1 2 3 4 5 6; do
+            cargo publish -p songnest-extract && break
+            echo "retry $i/6 in 60s (waiting for crates.io index)..."
+            sleep 60
+          done
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+      - name: publish songnest-server
+        run: |
+          for i in 1 2 3 4 5 6; do
+            cargo publish -p songnest-server && break
+            echo "retry $i/6 in 60s (waiting for crates.io index)..."
+            sleep 60
+          done
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+      - name: publish songnest (CLI)
+        run: |
+          for i in 1 2 3 4 5 6; do
+            cargo publish -p songnest && break
+            echo "retry $i/6 in 60s (waiting for crates.io index)..."
+            sleep 60
+          done
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
   publish-flutter-desktop:
     needs: [prepare-release]
@@ -295,7 +342,7 @@ jobs:
   # Auto-generate release notes from git commits with per-entry contributor
   # attribution.  Falls back to CHANGELOG.md when a matching section exists.
   publish-release-notes:
-    needs: [prepare-release, publish-flutter-desktop, publish-android]
+    needs: [prepare-release, publish-crates, publish-flutter-desktop, publish-android]
     if: always() && needs.prepare-release.result == 'success'
     permissions:
       contents: write
